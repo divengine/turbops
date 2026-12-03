@@ -10,17 +10,15 @@ on:
 permissions:
   contents: read
 
+env:
+  PYTHONUTF8: "1"
+  PACKAGES: pytest==9.0.2 textual==8.2.8 asyncssh==2.24.2 pyte==0.8.2 pyavt==0.1.2 wcwidth==0.9.6 psutil
+  TURBOFRAME: turboframe @ git+https://github.com/divengine/turboframe@75dbdee3a6cb9efa5f5ff422d3665c4afc50aca2
+
 jobs:
-  prototypes:
-    runs-on: ${{ matrix.os }}
+  linux:
+    runs-on: ubuntu-latest
     timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    env:
-      PYTHONUTF8: "1"
-      EMULATORS: ${{ matrix.os == 'windows-latest' && 'pyavt pyavt+answers bittty' || 'pyavt pyavt+answers bittty pyghostty' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,26 +26,77 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Packages (bittty without its own pywinpty pin)
-        shell: bash
+      - name: Packages
         run: |
-          python -m pip install --only-binary :all: pytest==9.0.2 textual==8.2.8 asyncssh==2.24.2 pyte==0.8.2 pyavt==0.1.2 wcwidth==0.9.6 psutil
-          python -m pip install --only-binary :all: --no-deps bittty==0.3.1
-          if [ "$RUNNER_OS" = Windows ]; then python -m pip install --only-binary :all: pywinpty==3.1.2
-          else python -m pip install --only-binary :all: pyghostty==0.1.4; fi
+          python -m pip install --only-binary :all: $PACKAGES
+          python -m pip install "$TURBOFRAME"
+          sudo apt-get -qq update && sudo apt-get -qq install -y openssh-server vim tmux byobu htop > /dev/null
       - name: SSH host keys and resize
-        if: always()
         working-directory: prototypes/ssh
         run: python -W ignore -m pytest -v
-      - name: Sequences
-        if: always()
-        working-directory: prototypes/terminal
-        run: python compare.py sequences
-      - name: A window, keys and 20 MB
-        if: always()
-        working-directory: prototypes/terminal
-        run: python -m pytest -v -s test_widget.py
+      - name: A real SSH server, for this machine only
+        working-directory: prototypes/embedded
+        run: |
+          sudo mkdir -p /run/sshd
+          sh server.sh "$RUNNER_TEMP/ssh" 2299 > "$RUNNER_TEMP/server.out" 2>&1 &
+          timeout 20 sh -c 'until [ -s "$RUNNER_TEMP/ssh/pid" ]; do sleep 0.2; done' || { cat "$RUNNER_TEMP/server.out" "$RUNNER_TEMP/ssh/log"; exit 1; }
+          echo "TURBOPS_SSH=$RUNNER_TEMP/ssh|2299|$(id -un)" >> "$GITHUB_ENV"
+      - name: The embedded terminal
+        working-directory: prototypes/embedded
+        run: python -W ignore -m pytest -v -s
+      - name: The server's log
+        if: failure()
+        run: tail -30 "$RUNNER_TEMP/ssh/log"
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Packages
+        shell: bash
+        run: |
+          python -m pip install --only-binary :all: $PACKAGES pywinpty==3.1.2
+          python -m pip install "$TURBOFRAME"
+      - name: SSH host keys and resize
+        working-directory: prototypes/ssh
+        run: python -W ignore -m pytest -v
       - name: The Windows terminal
-        if: always() && runner.os == 'Windows'
         working-directory: prototypes/terminal
+        env:
+          EMULATORS: pyavt pyavt+answers
         run: python -m pytest -v -s test_conpty.py
+      - name: The embedded terminal, without a server
+        working-directory: prototypes/embedded
+        run: python -W ignore -m pytest -v -s
+      - name: Linux in WSL 1
+        shell: pwsh
+        run: |
+          $env:WSL_UTF8 = "1"
+          wsl --set-default-version 1
+          wsl --install -d Ubuntu-24.04 --no-launch --version 1
+          if ($LASTEXITCODE) { wsl --install -d Ubuntu-24.04 --no-launch }
+          wsl -l -v
+          wsl -d Ubuntu-24.04 -u root -- sh -c "apt-get -qq update && DEBIAN_FRONTEND=noninteractive apt-get -qq install -y openssh-server vim tmux byobu htop procps > /dev/null && mkdir -p /run/sshd && useradd -m -s /bin/bash -p '*' tester && uname -a"
+          if ($LASTEXITCODE) { exit 1 }
+      - name: A real SSH server in WSL, and the embedded terminal on Windows
+        shell: pwsh
+        run: |
+          $env:WSL_UTF8 = "1"
+          Get-Content prototypes/embedded/server.sh -Raw | ForEach-Object { $_ -replace "`r", "" } | wsl -d Ubuntu-24.04 -u root -- sh -c "cat > /tmp/server.sh"
+          Start-Process wsl -ArgumentList '-d','Ubuntu-24.04','-u','root','--','sh','/tmp/server.sh','/tmp/ssh','2299' -WindowStyle Hidden
+          Start-Sleep 8
+          $d = "$env:RUNNER_TEMP\ssh"; New-Item -ItemType Directory $d | Out-Null
+          foreach ($f in 'user','known_hosts') { wsl -d Ubuntu-24.04 -u root -- cat /tmp/ssh/$f | Out-File -Encoding ascii "$d\$f" }
+          wsl -d Ubuntu-24.04 -u root -- sh -c "chmod 755 /tmp/ssh; chmod 644 /tmp/ssh/authorized; cat /tmp/ssh/log"
+          $env:TURBOPS_SSH = "$d|2299|tester"
+          cd prototypes/embedded
+          python -W ignore -m pytest -v -s -k real
+          $code = $LASTEXITCODE
+          if ($code) { wsl -d Ubuntu-24.04 -u root -- tail -20 /tmp/ssh/log }
+          exit $code

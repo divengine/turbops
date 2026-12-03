@@ -80,8 +80,8 @@ do not import the TUI.
 ## Agreed with TurboFrame
 
 Windows, dialogs, settings and processes come from TurboFrame. A generic
-terminal widget belongs there too (its issue 21), once the prototype shows what
-is needed. Turbops changes nothing in TurboFrame by itself.
+terminal widget may belong there too (its issue 21); the
+[prototype](terminal.md) shows what it needs. Turbops changes nothing in TurboFrame by itself.
 
 ## Done when
 
