@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The prototypes, on machines that are thrown away. No secrets; every package has an exact version.
+name: prototypes
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ["prototypes/**", ".github/workflows/prototypes.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  prototypes:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    env:
+      PYTHONUTF8: "1"
+      EMULATORS: ${{ matrix.os == 'windows-latest' && 'pyavt bittty' || 'pyavt bittty pyghostty' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Packages (bittty without its own pywinpty pin)
+        shell: bash
+        run: |
+          python -m pip install --only-binary :all: pytest==9.0.2 textual==8.2.8 asyncssh==2.24.2 pyte==0.8.2 pyavt==0.1.2 wcwidth==0.9.6 psutil
+          python -m pip install --only-binary :all: --no-deps bittty==0.3.1
+          if [ "$RUNNER_OS" = Windows ]; then python -m pip install --only-binary :all: pywinpty==3.1.2
+          else python -m pip install --only-binary :all: pyghostty==0.1.4; fi
+      - name: SSH host keys and resize
+        if: always()
+        working-directory: prototypes/ssh
+        run: python -W ignore -m pytest -v
+      - name: Sequences
+        if: always()
+        working-directory: prototypes/terminal
+        run: python compare.py sequences
+      - name: A window, keys and 20 MB
+        if: always()
+        working-directory: prototypes/terminal
+        run: python -m pytest -v -s test_widget.py
+      - name: The Windows terminal
+        if: always() && runner.os == 'Windows'
+        working-directory: prototypes/terminal
+        run: python -m pytest -v -s test_conpty.py
