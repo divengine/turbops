@@ -63,7 +63,7 @@ Rules for the real code:
 
 Plan:
 
-1. Pin pyavt 0.1.2 exactly. Its files must match the SHA-256 recorded at install.
+1. Pin pyavt 0.1.2 exactly. Its files must match the SHA-256 in `prototypes/embedded/requirements-pyavt.txt`.
 2. Keep it behind the emulator part, so replacing it changes one file.
 3. Check it again before each release: security reports, Python versions, avt version.
 4. If it stays still, in this order: help update it to a newer avt, keep our own build of it, or use another emulator.
@@ -71,11 +71,13 @@ Plan:
 
 **Upstream:** our answers belong in our adapter, since neither pyavt nor avt sends
 replies. What would help pyavt is moving to avt 0.21, which also tracks paste mode.
-That has been prepared as an idea only; nothing has been sent.
+We asked its author: [pyavt issue 2](https://github.com/abel1502/pyavt/issues/2). No answer yet.
 
 ## To be checked by a person
 
 The demo and the checklist are in [manual-test.md](manual-test.md). No person has done it yet.
+The full check waits for the final component inside TurboFrame (issue 8).
+The handover is in [terminal-handover.md](terminal-handover.md).
 
 ## Earlier comparison
 

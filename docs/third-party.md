@@ -8,8 +8,13 @@ Checked on 2026-12-03 for what the demo uses. Nothing is copied into this reposi
 | Textual | 8.2.8 | MIT | windows |
 | textual-vision | 0.0.1 | Apache-2.0 | windows |
 | AsyncSSH | 2.24.2 | EPL-2.0 or GPL-2.0-or-later (we use the GPL) | SSH |
-| cryptography | with AsyncSSH | Apache-2.0 or BSD-3-Clause | SSH |
+| cryptography | 51.0.0 | Apache-2.0 or BSD-3-Clause | SSH |
 | pyavt | 0.1.2 | Apache-2.0 | emulator, one file only |
+| rich 15.0.0, markdown-it-py 4.3.0, mdit-py-plugins 0.7.0, mdurl 0.1.2, linkify-it-py 2.2.0, platformdirs 4.14.9 | | MIT | with Textual |
+| Pygments | 2.21.0 | BSD-2-Clause | with Textual |
+| typing_extensions | 4.16.0 | PSF-2.0 | with Textual and AsyncSSH |
+| cffi | 2.1.1 | MIT-0 | with cryptography |
+| pycparser | 3.12 | BSD-3-Clause | with cffi |
 
 ## Inside pyavt
 
@@ -31,3 +36,5 @@ come from pyavt's own list. Only the Linux package for Python 3.12 was read.
 **Before shipping a program with pyavt inside:** pyavt's package carries only its own
 license text. We must add the texts of the MIT, Zlib and Unicode parts ourselves.
 This is a reading of the licenses, not legal advice.
+
+The Python list is from one Linux installation with Python 3.14. What is left is in issue 13.

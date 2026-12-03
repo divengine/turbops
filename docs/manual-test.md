@@ -4,6 +4,9 @@ For a person at a keyboard, once on Linux and once on Windows. About 90 minutes 
 
 **Use a test server only, never a production one.** The demo is not the product.
 
+**Today, use it to explore.** The full checklist is for the final component inside
+TurboFrame (issue 8). The written Windows steps have not been run yet (issue 12).
+
 ## 1. Install
 
 You need Python 3.11 or later, Git, and a 64-bit Intel or AMD computer.
