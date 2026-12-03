@@ -149,7 +149,7 @@ def test_eight_windows_load_and_cleanup():
 HELLO = list("echo") + ["space"] + list("in-$((40+2))-ok") + ["enter"]
 APPS = {"vim": ("env HOME=/tmp LC_ALL=C.UTF-8 vim -u NONE -N", list("ihiñ") + ["escape"], "hiñ", list(":q!") + ["enter"]),
         "tmux": ("env HOME=/tmp LC_ALL=C.UTF-8 tmux -L proto -f /dev/null new sh", HELLO, "in-42-ok", list("exit") + ["enter"]),
-        "byobu": ("env HOME=/tmp LC_ALL=C.UTF-8 byobu-tmux -L protob new sh", HELLO, "in-42-ok", list("exit") + ["enter"]),
+        "byobu": ("HOME=$(mktemp -d) LC_ALL=C.UTF-8 byobu-tmux -L protob new sh", HELLO, "in-42-ok", list("exit") + ["enter"]),
         "htop": ("env HOME=/tmp LC_ALL=C.UTF-8 htop", [], "PID", ["f10"])}
 
 
