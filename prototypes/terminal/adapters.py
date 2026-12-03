@@ -53,6 +53,29 @@ class Avt:
     def rgb(self, x, y): return str(self.vt.view()[y].cells[x].pen.foreground)
 
 
+class AvtAnswers(Avt):
+    """pyavt, plus our own answers to the two questions programs ask most. It tests a guess about vim."""
+
+    name = "pyavt+answers"
+
+    def __init__(self, cols, rows):
+        super().__init__(cols, rows)
+        self.tail = b""
+
+    def feed(self, data):
+        data = self.tail + data
+        cut = data.rfind(b"\x1b")  # keep an unfinished question for the next call
+        self.tail = data[cut:] if cut >= 0 and len(data) - cut < 4 and not data[cut:].endswith((b"n", b"c")) else b""
+        data = data[:len(data) - len(self.tail)]
+        while found := [(data.find(q), q) for q in (b"\x1b[6n", b"\x1b[c", b"\x1b[0c") if q in data]:
+            at, q = min(found)
+            super().feed(data[:at])
+            x, y = self.cursor()
+            self.replies.append(b"\x1b[%d;%dR" % (y + 1, x + 1) if q.endswith(b"n") else b"\x1b[?62;22c")
+            data = data[at + len(q):]
+        super().feed(data)
+
+
 class Ghostty:
     name = "pyghostty"
 
@@ -106,4 +129,4 @@ class Bittty:
     def rgb(self, x, y): return str(self.b.blitter.current_page.get_cell(x, y)[0].fg.value)
 
 
-ALL = [Pyte, Avt, Ghostty, Bittty]
+ALL = [Pyte, Avt, AvtAnswers, Ghostty, Bittty]

@@ -20,7 +20,7 @@ jobs:
         os: [ubuntu-latest, windows-latest]
     env:
       PYTHONUTF8: "1"
-      EMULATORS: ${{ matrix.os == 'windows-latest' && 'pyavt bittty' || 'pyavt bittty pyghostty' }}
+      EMULATORS: ${{ matrix.os == 'windows-latest' && 'pyavt pyavt+answers bittty' || 'pyavt pyavt+answers bittty pyghostty' }}
     steps:
       - uses: actions/checkout@v4
         with:
