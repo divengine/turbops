@@ -20,6 +20,7 @@ It is part of the Divengine family and uses
 - [MVP](docs/mvp.md): what the first version does and does not do.
 - [Architecture](docs/architecture.md): the parts and their contracts.
 - [Security](docs/security.md): threats, defences and limits.
+- [Embedded terminal](docs/terminal.md): what the prototype showed.
 - [Decisions](docs/decisions.md): each decision, its reason and its status.
 
 ## Develop

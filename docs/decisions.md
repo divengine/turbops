@@ -6,8 +6,8 @@ The owner reviewed and accepted all thirteen on 2026-12-03, with the conditions 
 |---|---|---|---|
 | D1 | Python 3.11+, GPL-3.0-or-later | none | Accepted |
 | D2 | The core uses only the standard library | none | Accepted |
-| D3 | AsyncSSH for SSH | Must be validated on Windows | Accepted for now |
-| D4 | No terminal emulator chosen yet | Compare candidates on Linux and Windows first | Accepted, still open |
+| D3 | AsyncSSH for SSH | Must be validated on Windows | Accepted; host keys and resize pass on Windows with a local test server ([results](terminal.md)) |
+| D4 | No terminal emulator chosen yet | Compare candidates on Linux and Windows first | Compared; pyavt recommended, the owner decides ([results](terminal.md)) |
 | D5 | Full-screen sessions as an extra mode | Does not replace embedded terminals or close that need | Accepted |
 | D6 | TOML inventory, SQLite history | Neither one holds secrets | Accepted |
 | D7 | Strict host keys | Unknown and changed are different cases. The first trust is explicit, after the fingerprint is checked through another channel. A changed key stops | Accepted |
