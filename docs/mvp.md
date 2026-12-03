@@ -7,7 +7,7 @@
 1. A list of hosts in groups, kept in a file without secrets.
 2. Connect with an SSH agent or a key file; jump hosts.
 3. Host keys: ask for a new one, stop on a changed one.
-4. Several sessions, in windows if the prototype allows it.
+4. Several sessions in windows, with full screen as an extra mode.
 5. Copy and paste, and saved commands that are shown before they are sent.
 6. A command line to list hosts and check a connection, with JSON output.
 
@@ -26,7 +26,8 @@ The terminal prototype passes these on Linux and Windows:
 - Closing a window leaves no process, task or connection behind.
 - Twenty megabytes of output keep the interface answering keys within 200 ms.
 
-If Windows cannot pass, the owner chooses: full-screen sessions, or Linux first.
+If Windows cannot pass, full-screen sessions are an extra mode there while work on
+embedded terminals goes on. The owner decides whether 0.1 can ship that way.
 
 ## Risks
 

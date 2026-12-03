@@ -1,6 +1,6 @@
 # Security design
 
-Status: proposed, waiting for review.
+Status: accepted on 2026-12-03, with the conditions in [decisions.md](decisions.md).
 
 **We protect:** keys and passwords, the servers, the user's computer, and the record of what was done.
 

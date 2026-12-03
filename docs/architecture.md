@@ -1,6 +1,6 @@
 # Architecture
 
-Status: proposed, waiting for review.
+Status: accepted on 2026-12-03, with the conditions in [decisions.md](decisions.md).
 
 ## Layers
 
@@ -85,6 +85,6 @@ is needed. Turbops changes nothing in TurboFrame by itself.
 
 ## Done when
 
-- [ ] The owner has accepted or changed each decision in [decisions.md](decisions.md).
+- [x] The owner has accepted or changed each decision in [decisions.md](decisions.md).
 - [ ] The core's layer test passes on Linux and Windows.
 - [ ] Each rule in [security.md](security.md) has a test before its feature ships.
