@@ -88,7 +88,7 @@ def test_vim(make, opened):
     vim = shutil.which("vim") or r"C:\Program Files\Git\usr\bin\vim.exe"
     if not os.path.exists(vim):
         pytest.skip("no vim")
-    s = opened(f'"{vim}" -u NONE -N', make)
+    s = opened([vim, "-u", "NONE", "-N"], make)
     s.until(lambda: "~" in s.text(), "no vim")
     s.p.write("ihello \u00f1")
     s.until(lambda: "hello \u00f1" in s.text(), "no text")
