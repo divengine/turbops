@@ -6,6 +6,7 @@ from functools import lru_cache
 
 from rich.segment import Segment
 from rich.style import Style as RichStyle
+from textual.message import Message
 from textual.strip import Strip
 from textual.widget import Widget
 from turboframe.ui.windows import TVWindow
@@ -28,6 +29,18 @@ def _rich(s):
 
 class TerminalView(Widget, can_focus=True):
     DEFAULT_CSS = "TerminalView { width: 1fr; height: 1fr; background: black; color: #cccccc; }"
+
+    class Ended(Message):
+        """The session is over."""
+
+        def __init__(self, view):
+            super().__init__()
+            self.view = view
+
+    class Release(Message):
+        """The user wants the desktop's menu (RELEASE)."""
+
+    RELEASE = "ctrl+right_square_bracket"  # the one key that is not sent
 
     def __init__(self, channel, adapter, confirm=lambda text: False):
         super().__init__()
@@ -71,6 +84,7 @@ class TerminalView(Widget, can_focus=True):
             self.error = e
         finally:
             self.ended = True
+            self.post_message(self.Ended(self))
 
     async def on_unmount(self):
         if self.pumping:
@@ -113,6 +127,11 @@ class TerminalView(Widget, can_focus=True):
             self.channel.resize(w, h)
 
     def on_key(self, event):
+        if event.key == self.RELEASE:
+            event.stop()
+            event.prevent_default()
+            self.post_message(self.Release())
+            return
         if data := self.adapter.key(event.key, event.character):
             self.back = 0
             self.changed()

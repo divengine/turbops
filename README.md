@@ -21,6 +21,8 @@ It is part of the Divengine family and uses
 - [Architecture](docs/architecture.md): the parts and their contracts.
 - [Security](docs/security.md): threats, defences and limits.
 - [Embedded terminal](docs/terminal.md): what the prototype showed.
+- [Manual test](docs/manual-test.md): how to run the terminal demo.
+- [Third-party licenses](docs/third-party.md).
 - [Decisions](docs/decisions.md): each decision, its reason and its status.
 
 ## Develop

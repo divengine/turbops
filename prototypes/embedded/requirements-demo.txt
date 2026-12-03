@@ -1,0 +1,4 @@
+# Exact versions. pyavt is apart, in requirements-pyavt.txt, with the SHA-256 of its files.
+textual==8.2.8
+asyncssh==2.24.2
+turboframe @ git+https://github.com/divengine/turboframe@75dbdee3a6cb9efa5f5ff422d3665c4afc50aca2

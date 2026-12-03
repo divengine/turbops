@@ -1,0 +1,33 @@
+# Third-party licenses
+
+Checked on 2026-12-03 for what the demo uses. Nothing is copied into this repository.
+
+| Package | Version | License | Where it is used |
+|---|---|---|---|
+| TurboFrame | 0.2.1 | GPL-3.0-or-later | windows |
+| Textual | 8.2.8 | MIT | windows |
+| textual-vision | 0.0.1 | Apache-2.0 | windows |
+| AsyncSSH | 2.24.2 | EPL-2.0 or GPL-2.0-or-later (we use the GPL) | SSH |
+| cryptography | with AsyncSSH | Apache-2.0 or BSD-3-Clause | SSH |
+| pyavt | 0.1.2 | Apache-2.0 | emulator, one file only |
+
+## Inside pyavt
+
+Its package carries a list of 24 Rust parts. All have a license and all fit GPL-3.0-or-later:
+
+| License | Parts |
+|---|---|
+| Apache-2.0 | avt |
+| MIT | darling, darling_core, darling_macro, derive-into, rgb, strsim |
+| MIT or Apache-2.0 | fnv, heck, ident_case, libc, once_cell, proc-macro2, the five pyo3 parts, quote, syn, unicode-width |
+| Zlib, Apache-2.0 or MIT | bytemuck |
+| Apache-2.0 with the LLVM exception | target-lexicon |
+| (MIT or Apache-2.0) and Unicode-3.0 | unicode-ident |
+
+Seven were compared with crates.io and agree: avt, unicode-width, rgb, bytemuck,
+pyo3, derive-into and unicode-ident. None of those seven was withdrawn. The rest
+come from pyavt's own list. Only the Linux package for Python 3.12 was read.
+
+**Before shipping a program with pyavt inside:** pyavt's package carries only its own
+license text. We must add the texts of the MIT, Zlib and Unicode parts ourselves.
+This is a reading of the licenses, not legal advice.

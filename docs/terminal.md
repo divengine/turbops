@@ -29,7 +29,7 @@ tmux, byobu and htop on a real SSH server. One check is still to be done by a pe
 
 Times are from one run on GitHub's machines. On a very busy computer with 2
 processors, 8 windows took up to 544 ms for a key with an older drawing code.
-The present code was not timed there.
+The present code took 326 ms there: **over the limit of 200 ms**.
 
 ## The four parts
 
@@ -75,12 +75,7 @@ That has been prepared as an idea only; nothing has been sent.
 
 ## To be checked by a person
 
-In a real terminal, on Linux and on Windows Terminal:
-
-- [ ] Copy from a window and paste in another program, and the reverse.
-- [ ] Drag with the mouse, wheel, and Shift to select inside vim.
-- [ ] Keys with accents and the keyboard layout in use.
-- [ ] One hour with several windows open.
+The demo and the checklist are in [manual-test.md](manual-test.md). No person has done it yet.
 
 ## Earlier comparison
 

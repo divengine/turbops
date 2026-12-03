@@ -1,0 +1,10 @@
+# Linux and Windows, 64-bit Intel and AMD, Python 3.11 to 3.14. Install with --require-hashes --no-deps.
+pyavt==0.1.2 \
+    --hash=sha256:2f6ff0d8cc98f19af23aafa5fa1b0b120ce783b4f9f34fc72f9d3984b5725195 \
+    --hash=sha256:b85ec4626998d98110ff1cb1d2b41a5b87f44aca44aa0bff8720e87d38eb27d0 \
+    --hash=sha256:ce764c537c977a28a89f7c3345e9b98bf9a50c3221e9a9b87937ec69f93a9822 \
+    --hash=sha256:f8e9c2c0e586d8f2d146af7f25b18bc63bee4759c726af1c2afce6009972555b \
+    --hash=sha256:1729bdb0179a53dc7e53ea3768ee507978b2a0af50717cec4bc1ebcd281556ea \
+    --hash=sha256:a43d5d97913f25a2336fd014ad13132884dc5d9c8e606009ac58286dcca3a521 \
+    --hash=sha256:5f42532d63b5b0b2e5ccd38cf38bd04e6b64ed8017c7d820a6dbed6bdbc188b0 \
+    --hash=sha256:d12f8419c789a5fb7219a892f75639d87b7c3fc61011d6dad1a9e584511c7e4c
