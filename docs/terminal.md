@@ -1,78 +1,90 @@
 # Embedded terminal: results and contract
 
-Prototype of 2026-12-03. The code is in `prototypes/` and is thrown away later.
-Linux: run on one computer in a sandbox with no network, and on GitHub's
-machines. Windows: only on GitHub's machines.
+Prototype of 2026-12-03. The code is in `prototypes/` and is not part of the package.
 
-## Recommendation
+## Result
 
-Use **pyavt with our own answers** as the first choice, and keep **bittty** as
-the second. Both hide behind the same small contract, so changing costs little.
-The owner decides; nothing is added to the package yet.
+**It works on Linux and Windows.** A terminal in a TurboFrame window ran vim,
+tmux, byobu and htop on a real SSH server. One check is still to be done by a person (below).
 
-| | pyte 0.8.2 | pyavt 0.1.2 | pyavt + answers | pyghostty 0.1.4 | bittty 0.3.1 |
-|---|---|---|---|---|---|
-| Alternate screen | No | Yes | Yes | Yes | Yes |
-| Curly underline leaves no text | No | Yes | Yes | Yes | Yes |
-| Wide text, emoji, 24-bit colour | Yes | Yes | Yes | Yes | Yes |
-| Answers the program's questions | Yes | **No** | Yes | Yes | Yes |
-| Scrollback in the core | Yes | Yes | Yes | Yes | No, another layer has it |
-| vim, tmux, byobu, htop on Linux | Draw; errors in three | Yes | Not run | Yes | Yes |
-| vim on Windows | Not run | **Blank** | Yes | No package | Yes |
-| cmd, resize, Ctrl+C on Windows | Not run | Yes | Yes | No package | Yes |
-| 20 MB, slowest key, Linux | 353 ms with only 1 MB | 6 ms | 6 ms | 22 ms | 70 ms |
-| 20 MB, slowest key, Windows | Not run | 6 ms | 1 ms | No package | 28 ms |
-| License | LGPL-3.0 | Apache-2.0 | Apache-2.0 | Apache-2.0 and MIT | WTFPL plus a sentence |
-| Upkeep | Last release 2023 | One person, 3 releases, last in May 2026 | same | Active; Windows requested in its issue 11 | Active |
+## How it was tested
 
-Times are the worst seen in the runs; the limit was 200 ms. Speeds change from
-machine to machine.
+- **Linux:** a GitHub machine, with OpenSSH on the same machine.
+- **Windows:** a GitHub machine, with OpenSSH on Linux inside it (WSL).
+- The servers are temporary, with new keys. No real server or password was used.
+- The screen is driven by Textual's test tool. These are automatic tests, not a person at a keyboard.
 
-**Why vim was blank with pyavt:** programs ask the terminal where the cursor is
-and what it is. pyavt never answers. With our answers added, the same test
-passed, so that is the likely cause.
+| What | Linux | Windows |
+|---|---|---|
+| vim, tmux, byobu, htop: draw, resize, exit | Pass | Pass |
+| Arrow and function keys, Ctrl+C | Pass | Pass |
+| Mouse in vim; select text and copy | Pass | Pass |
+| Paste marked only when the program asks | Pass | Pass |
+| Paste that would run by itself asks first | Pass | Pass |
+| Colours, styles, wide characters | Pass | Pass |
+| 8 windows, 18 MB, slowest key (limit 200 ms) | 66 ms | 47 ms |
+| 20 MB over SSH, longest pause (limit 200 ms) | 24 ms | 32 ms |
+| 5 windows closed: programs left on the server | 0 | 0 |
+| Host keys: unknown, changed, revoked, correct | Pass | Pass |
 
-**pyavt's weak points:** a very small project. The part that does the work is
-asciinema's `avt`, which is active. **bittty's weak points:** its license is
-not a standard one and it pins an old pywinpty (2.0.15); we tested it with
-3.1.2. Ask its author to state a standard license before depending on it.
+Times are from one run on GitHub's machines. On a very busy computer with 2
+processors, 8 windows took up to 544 ms for a key with an older drawing code.
+The present code was not timed there.
 
-## Origin check, before running anything
-
-Each file's SHA-256 matched PyPI. None had files that run at start-up or paths
-that leave the package. pyghostty publishes proof of where it was built; pyavt
-and bittty do not.
-
-## The other results
-
-- **SSH on Linux and Windows:** AsyncSSH passed unknown, changed, revoked and
-  correct host keys, and the resize. The server was a local test one.
-- **How the keys are told apart:** look at the key without trusting it, compare
-  it with the stored ones, and only then decide. Nothing is stored by itself.
-- **No SSH in the window:** the test window ran with a fake channel.
-- **Closing on Windows:** no child process was left.
-- **Paste:** marked as a paste; text cannot fake the end mark.
-
-## The contract
+## The four parts
 
 ```text
- channel (SSH, local, fake)  <--bytes-->  view  <--bytes / screen-->  emulator
- read, write, resize, close               keys, paste, drawing         feed, text, cursor, replies, resize
+ SSH channel  <-bytes->  view (TurboFrame window)  <->  VT adapter  ->  emulator (pyavt)
 ```
 
-- The view knows neither SSH nor Turbops. The emulator knows neither.
-- Output is fed in small slices so that keys are answered in between.
-- Closing the view cancels its task and closes the channel, always.
-- The program's clipboard writes are ignored unless the user allows them.
-- Paste is marked only if the program asked for it. **The prototype always marks it: to fix.**
+| Part | Knows | Does not know |
+|---|---|---|
+| Emulator | pyavt | SSH, windows |
+| VT adapter | What programs ask; keys, mouse, paste | pyavt, SSH, windows |
+| Channel | SSH | pyavt, windows |
+| View | TurboFrame | pyavt, SSH |
 
-This is what a TurboFrame component would need (its issue 21). Turbops does not
-change TurboFrame.
+A test fails if a part imports what it must not know. This is what a reusable
+TurboFrame component would need (its issue 21). Turbops does not change TurboFrame.
 
-## Not done yet
+Rules for the real code:
 
-- A window connected to a real SSH server, on both systems.
-- Mouse, the system clipboard, selecting text, and function or arrow keys.
-- Colours and styles drawn on the screen (they are read, but not drawn).
-- A long session and many windows at once.
-- tmux, byobu and htop in a window on Windows, over SSH.
+- The program cannot read or set the user's clipboard.
+- Titles and other hidden messages never appear on the screen.
+- Output is fed in small pieces, and drawn at most 20 times a second.
+- Closing a window always cancels its work and closes its connection.
+
+## pyavt: license and upkeep
+
+- **License:** Apache-2.0, for pyavt and for its engine, asciinema's avt. Compatible with GPL-3.0-or-later.
+- **Risk:** one author, no change since 2026-05-05. It uses avt 0.17; avt is at 0.21.
+- **Known limits:** it does not answer programs (our adapter does). It does not track the mouse or paste
+  mode (our adapter does). Joined emoji can split into several cells.
+
+Plan:
+
+1. Pin pyavt 0.1.2 exactly. Its files must match the SHA-256 recorded at install.
+2. Keep it behind the emulator part, so replacing it changes one file.
+3. Check it again before each release: security reports, Python versions, avt version.
+4. If it stays still, in this order: help update it to a newer avt, keep our own build of it, or use another emulator.
+5. bittty is the other candidate only if its author states a standard license.
+
+**Upstream:** our answers belong in our adapter, since neither pyavt nor avt sends
+replies. What would help pyavt is moving to avt 0.21, which also tracks paste mode.
+That has been prepared as an idea only; nothing has been sent.
+
+## To be checked by a person
+
+In a real terminal, on Linux and on Windows Terminal:
+
+- [ ] Copy from a window and paste in another program, and the reverse.
+- [ ] Drag with the mouse, wheel, and Shift to select inside vim.
+- [ ] Keys with accents and the keyboard layout in use.
+- [ ] One hour with several windows open.
+
+## Earlier comparison
+
+Why the others were not chosen: pyte raises errors with vim, tmux and byobu and
+takes 353 ms per key. pyghostty passed on Linux but has no Windows package.
+bittty passed most checks, but its license is not standard. pyavt alone left vim
+blank on Windows; with our answers it works.
