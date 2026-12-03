@@ -1,0 +1,6 @@
+include VERSION
+graft docs
+graft tests
+graft acceptance
+graft releases
+global-exclude __pycache__ *.py[cod]

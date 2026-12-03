@@ -1,0 +1,36 @@
+# Security design
+
+Status: accepted on 2026-12-03, with the conditions in [decisions.md](decisions.md).
+
+**We protect:** keys and passwords, the servers, the user's computer, and the record of what was done.
+
+**We do not protect against:** an attacker who already controls the user's
+account, or a plugin the user chose to enable.
+
+## Threats
+
+| Threat | Defence | Test before shipping |
+|---|---|---|
+| Someone pretends to be the server | Strict host keys; a changed key stops | Unknown, changed, revoked and right key |
+| A server sends tricky terminal codes | Clipboard writes off; title cleaned; limits on size | Hostile output samples |
+| Pasted text runs at once | Bracketed paste; ask for several lines | Paste with line breaks |
+| Text becomes a command | Argument lists; one quoting function | Spaces, quotes, `;`, line breaks |
+| A secret reaches a log | References only; hidden text form | Search logs and errors for a known fake secret |
+| A jump host is hostile | Check the final host's key too; no agent forwarding by default | Wrong key behind a right jump host |
+| Server to server copy spreads keys | Never copy private keys; copy through the user's computer if needed | No key file is sent |
+| The wrong host is changed | Host name in the confirmation; type it to destroy | Confirm on another host is refused |
+| A retry repeats a change | The "unknown" result; no automatic retry | Cut the connection halfway |
+| A bad dependency | Few, pinned; TurboFrame by commit | The package check in CI |
+
+## Permissions
+
+- Reading is allowed once connected. Changing asks. Destroying asks for the host's name.
+- Scripts by other people never run by themselves.
+- Not root by default. Raising rights is a visible step in each operation.
+
+## Remote agent (0.5, design limits only)
+
+Not root, both sides identify themselves, a list of allowed operations per
+identity and resource, revocation, protection against replayed messages, size
+and time limits, and an audit. It never offers a free shell. Its protocol needs
+its own security review before any code.

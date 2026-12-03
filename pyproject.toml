@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "turbops"
+dynamic = ["version"]
+description = "An extensible terminal-based infrastructure operations workspace."
+readme = "README.md"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+classifiers = [
+    "Development Status :: 1 - Planning",
+    "Environment :: Console",
+    "Intended Audience :: System Administrators",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Private :: Do Not Upload",
+]
+dependencies = []  # the core uses the standard library only (docs/architecture.md)
+
+[project.optional-dependencies]
+# TurboFrame by the commit of its tag v0.2.1. Never "turboframe" from PyPI: that is another project (docs/study.md).
+tui = ["turboframe @ git+https://github.com/divengine/turboframe@75dbdee3a6cb9efa5f5ff422d3665c4afc50aca2"]
+dev = ["pytest>=8"]
+
+[project.urls]
+Repository = "https://github.com/divengine/turbops"
+Issues = "https://github.com/divengine/turbops/issues"
+
+[project.scripts]
+turbops = "turbops.cli:main"
+
+[tool.setuptools.dynamic]
+version = {file = "VERSION"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
