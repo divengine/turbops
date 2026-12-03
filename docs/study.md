@@ -3,6 +3,8 @@
 Facts checked on 2026-12-03, from PyPI and GitHub, or measured as described
 below. "Not measured" means nobody has run it for this study.
 
+Later results for the terminal and Windows are in [terminal.md](terminal.md).
+
 ## Answer in short
 
 | Need | Recommendation | Sure? |
