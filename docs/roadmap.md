@@ -13,17 +13,17 @@ tests in the step that adds them ([security.md](security.md), [audit.md](audit.m
 | Step | What | Needs |
 |---|---|---|
 | A1 | Inventory: hosts, groups, profiles ([inventory.md](inventory.md)) | |
-| A2 | Configuration, folders for each system, SQLite with a schema version | |
+| A2 | Configuration, folders for each system, SQLite with a schema version and the `audit` table | |
 | A3 | Operations and results: effect, confirmation, timeout, the "unknown" result | |
 | A4 | Command line: list and show hosts, with JSON | A1 |
 | A5 | Credentials: agent, key file, keyring (optional); passphrase asked, never kept | A1 |
-| A6 | Host keys: unknown, changed, revoked, conflicting; explicit trust | A2 |
+| A6 | Host keys: unknown, changed, revoked, conflicting; explicit trust, recorded before it is saved | A2, A3 |
 | A7 | SSH transport (AsyncSSH, outside the core): connect, run, timeout, cancel; the agent on Windows | A3, A5, A6 |
 | A8 | Jump hosts: the final host's key is checked too; no agent forwarding | A7 |
 | A9 | Connections: keep, close all, typed errors, a cut halfway is "unknown" | A7 |
 | A10 | Command line: check a host, with JSON | A4, A9 |
 | A11 | Saved commands: defined as argument lists with an effect, previewed | A1, A3 |
-| A12 | Audit: SQLite records and `audit list --json` | A2, A10 |
+| A12 | Audit: all operations, `audit list --json`, retention, leak test | A2, A10 |
 
 Host keys (A6): a changed, revoked or conflicting key blocks the connection. A
 `known_hosts` line Turbops cannot read is reported, never skipped silently.

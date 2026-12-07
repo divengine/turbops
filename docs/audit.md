@@ -1,54 +1,90 @@
 # Audit: design
 
-Status: design. Records are kept in SQLite from step A12 of the [roadmap](roadmap.md).
-Each earlier step already gives the fields its records will need.
+Status: design only. Nothing is recorded yet. A minimal store comes before the
+first operation that changes trust (A6). The full store comes in A12. See the [roadmap](roadmap.md).
 
-## What a record is
+## A record
 
-One line per operation that touches a host or its trust:
+One per operation that touches a host or its trust. **Every field has a type, and
+there is no free text:**
 
-| Field | Example |
+| Field | Type | Example |
+|---|---|---|
+| id | random 128-bit, hex | `9f2c...` |
+| started, ended | UTC time | `2026-12-07T15:04:05Z` |
+| who | local user name | `rafa` |
+| operation | id and version | `host.trust`, 1 |
+| effect | `read`, `change` or `destroy` | `change` |
+| host | inventory id, port, and the jump chain as ids | `files`, 2222, `[bastion]` |
+| parameters | only the ones the operation declares safe, each with its type | `fingerprint: SHA256:...` |
+| result | `success`, `failure`, `cancelled` or `unknown` | `failure` |
+| reason | one code from a fixed list, or none | `host_key_changed` |
+| details | typed values named by the reason's code: numbers, ids, fingerprints, durations | `{"seconds": 30}` |
+| inventory | SHA-256 of the file used | `5d41...` |
+| version | Turbops version | `0.1.0` |
+
+### Reasons
+
+A fixed list. Each code names the details it may carry, and every detail has a
+type. A new code is a change to this document and its tests.
+
+| Code | Details |
 |---|---|
-| when | UTC time it started, and how long it took |
-| who | The local user name |
-| what | Operation id and version, such as `host.check` 1 |
-| effect | `read`, `change` or `destroy` |
-| where | Host id, address, port, and the jump chain by id |
-| parameters | Only the ones the operation marks as safe |
-| result | `success`, `failure`, `cancelled` or `unknown`, and a short reason |
-| inventory | SHA-256 of the inventory file used |
-| version | The Turbops version |
+| `host_key_unknown`, `host_key_changed`, `host_key_revoked`, `host_key_conflict` | `fingerprint` |
+| `known_hosts_unreadable` | `line` (a number) |
+| `auth_failed` | `method` (`agent`, `file` or `keyring`) |
+| `unreachable`, `timeout` | `seconds` |
+| `cancelled_by_user` | none |
+| `connection_lost` | `stage` (`before`, `during` or `after`) |
+| `not_confirmed` | none |
+| `internal` | none |
 
-## What is never recorded
+**Why not free text:** an error message from a server or a library can contain
+anything, a secret included. Cutting it short does not make it safe, so such
+messages are never recorded. They may be shown to the user once, on the screen, and are then dropped.
+
+## Never recorded
 
 Secrets, passphrases, key contents, session text, command output, environment
-variables, and parameters that are not marked safe. A parameter that is not marked safe is
-kept as `<hidden>`. Free text is cut to 200 characters.
+variables, error messages from servers or libraries, and parameters not declared safe.
 
 ## Rules
 
-- **Allow-list:** an operation names the parameters that may be recorded. Anything else is hidden.
-- **No secret can reach it:** credentials are references, and their text form never holds a secret.
-  The inventory refuses secrets (A1).
-- **Fail closed for changes:** if the record cannot be written, a `change` or `destroy`
-  operation does not start. A `read` one goes on with a warning.
-- **Local and private:** the file is readable by its user only.
+- **Allow-list:** an operation declares which parameters may be recorded, and their
+  types. Anything else is not recorded, not even as a placeholder.
+- **Checked on the way in:** a value that does not fit its type is refused and the
+  record says `internal`. The bad value is not stored.
+- **Fail closed for changes:** a `change` or `destroy` operation starts only after
+  its record is written as started. If that write fails, it does not start.
+- **Two steps:** started, then ended with a result. A record still marked started
+  when Turbops opens again is shown as `unknown`, never as success.
+- **Local and private:** only its user can read the file.
 - **Not tamper-proof:** the user can edit or delete it. It is a record, not evidence.
-- **Retention:** set in the configuration (A2).
 
-## Which step records what
+## Trust (A6) before the full store
 
-| Step | Records |
+Trusting a host key is the first change Turbops makes, so its record cannot wait for A12:
+
+1. A2 creates the database and its `audit` table, with the fields above.
+2. A6 writes the started record, then the `known_hosts` line (atomically), then the result.
+   If the first write fails, the key is not trusted.
+3. A12 adds the rest: other operations, `audit list --json`, retention, and the leak test below.
+
+## Which step gives what
+
+| Step | Gives |
 |---|---|
-| A1 inventory | Nothing yet. Gives the inventory's SHA-256 and host ids |
-| A3 operations | The result type, effect and the list of parameters marked safe |
-| A6 host keys | `host.trust`: host, fingerprint, by whom |
-| A9 connections | Opened, closed, lost, and with which jump chain |
+| A1 inventory | The file's SHA-256 and checked host ids. Nothing is recorded |
+| A2 storage | The database and the `audit` table |
+| A3 operations | Result, reason codes, effect, declared safe parameters |
+| A6 host keys | `host.trust`, recorded as above |
+| A9 connections | Opened, closed, lost, with the jump chain |
 | A10 check | `host.check` |
-| A12 storage | Writes all of the above; `audit list --json` |
+| A12 audit | All operations, `audit list --json`, retention |
 | B6 saved commands | `command.send`: the saved command's id, never the session |
 
 ## Tests
 
+From A6: a trust whose record cannot be written does not change `known_hosts`.
 From A12: a known fake secret goes through every step that records, and is
 searched for in the database file and in the logs. It must not be found.

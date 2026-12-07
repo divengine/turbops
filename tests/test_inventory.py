@@ -1,5 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The inventory: format, the order in which settings apply, jumps, and no secret in or out."""
+import base64
+import dataclasses
+import hashlib
 import re
 import sys
 import traceback
@@ -8,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from turbops.core import inventory
-from turbops.core.inventory import CredentialRef, InventoryError, parse
+from turbops.core.inventory import CredentialRef, Host, Inventory, InventoryError, Profile, parse
 
 DOCS = Path(__file__).parents[1] / "docs" / "inventory.md"
 SECRET = "Zq9-not-a-real-secret-7Kp"
@@ -136,15 +139,18 @@ jump = "nowhere"
     assert any("hosts.a.jump" in p and "a -> b -> a" in p for p in found)
     assert any("hosts.b.jump" in p and "loop" in p for p in found)
     assert not any(p.startswith("hosts.c") for p in found)  # c leads into the loop; the loop is reported once per host in it
-    assert any("hosts.d.jump" in p and "'nowhere'" in p for p in found)
+    assert any(p.startswith("hosts.d.jump:") and "not in this inventory" in p and "nowhere" not in p for p in found)
 
 
 @pytest.mark.parametrize("snippet,where,what", [
-    ('version = 2', "version", "must be 1"),
-    ('version = true', "version", "must be 1"),
-    ('version = 1\nextra = 1', "extra", "not a known setting"),
+    ('version = 2', "version", "whole number 1"),
+    ('version = true', "version", "whole number 1"),
+    ('version = 1.0', "version", "whole number 1"),
+    ('version = "1"', "version", "whole number 1"),
+    ('version = 1\nextra = 1', "#2", "not a known setting"),
     ('version = 1\n[hosts.h]\naddress = "h"\nuser = "u"\nport = 0', "hosts.h.port", "1 to 65535"),
     ('version = 1\n[hosts.h]\naddress = "h"\nuser = "u"\nport = true', "hosts.h.port", "1 to 65535"),
+    ('version = 1\n[hosts.h]\naddress = "h"\nuser = "u"\nport = 22.0', "hosts.h.port", "1 to 65535"),
     ('version = 1\n[hosts.h]\naddress = "h"\nuser = "u"\nport = "22"', "hosts.h.port", "1 to 65535"),
     ('version = 1\n[hosts.h]\naddress = "u@h"\nuser = "u"', "hosts.h.address", "without user or port"),
     ('version = 1\n[hosts.h]\naddress = "h:22"\nuser = "u"', "hosts.h.address", "without user or port"),
@@ -152,15 +158,16 @@ jump = "nowhere"
     ('version = 1\n[hosts.h]\nuser = "u"', "hosts.h", "needs address"),
     ('version = 1\n[hosts.h]\naddress = "h"', "hosts.h", "has no user"),
     ('version = 1\n[hosts.h]\naddress = "h"\nuser = "a b"', "hosts.h.user", "without spaces"),
-    ('version = 1\n[hosts.h]\naddress = "h"\nuser = "u"\nadress = "x"', "hosts.h.adress", "not a known setting"),
-    ('version = 1\n[hosts.H]\naddress = "h"\nuser = "u"', "hosts.H", "not a valid id"),
-    ('version = 1\n[hosts.h]\naddress = "h"\nuser = "u"\ngroups = ["nope"]', "hosts.h.groups", "'nope'"),
+    ('version = 1\n[hosts.h]\naddress = "h"\nuser = "u"\nadress = "x"', "hosts.h.#3", "not a known setting"),
+    ('version = 1\n[hosts.H]\naddress = "h"\nuser = "u"', "hosts.#1", "id is not valid"),
+    ('version = 1\n[hosts.h]\naddress = "h"\nuser = "u"\ngroups = ["web", "nope"]\n[groups.web]', "hosts.h.groups[2]", "names no group"),
     ('version = 1\n[hosts.h]\naddress = "h"\nuser = "u"\ngroups = "web"', "hosts.h.groups", "list of group ids"),
-    ('version = 1\n[hosts.h]\naddress = "h"\nuser = "u"\nprofile = "nope"', "hosts.h.profile", "'nope'"),
-    ('version = 1\n[groups.g]\nprofile = "nope"', "groups.g.profile", "'nope'"),
+    ('version = 1\n[hosts.h]\naddress = "h"\nuser = "u"\nprofile = "nope"', "hosts.h.profile", "names no profile"),
+    ('version = 1\n[groups.g]\nprofile = "nope"', "groups.g.profile", "names no profile"),
+    ('version = 1\n[hosts.h]\naddress = "h"\nuser = "u"\njump = "Not An Id"', "hosts.h.jump", "host id"),
     ('version = 1\n[hosts.h]\naddress = "h"\nuser = "u"\ncredential = "~/.ssh/id"', "hosts.h.credential", "agent:, file: or keyring:"),
     ('version = 1\n[hosts.h]\naddress = "h"\nuser = "u"\ncredential = "keyring:x"', "hosts.h.credential", "SERVICE/NAME"),
-    ('version = 1\n[hosts.h]\naddress = "h"\nuser = "u"\ncredential = "agent:abc"', "hosts.h.credential", "SHA256"),
+    ('version = 1\n[hosts.h]\naddress = "h"\nuser = "u"\ncredential = "agent:abc"', "hosts.h.credential", "43 base64"),
     ('version = 1\nhosts = 3', "hosts", "must be a table"),
 ])
 def test_mistakes_are_named(snippet, where, what):
@@ -185,10 +192,10 @@ credential = "keyring:turbops/b"
 [hosts.c]
 address = "Host-1.Example.ORG."
 user = "u"
-credential = "agent:SHA256:abc"
+credential = "agent:SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU"
 ''')
     assert inv.host("a").credential == CredentialRef("file", "C:\\Users\\me\\.ssh\\id ed25519")
-    assert inv.host("b").credential.kind == "keyring" and inv.host("c").credential.target == "SHA256:abc"
+    assert inv.host("b").credential.kind == "keyring" and inv.host("c").credential.target.startswith("SHA256:47DEQ")
     with pytest.raises(KeyError):
         inv.host("nope")
 
@@ -233,8 +240,8 @@ def test_a_secret_is_never_repeated(text, tmp_path):
 
 
 def test_secrets_are_refused_by_name_and_by_look():
-    one(SECRET_CASES[0], "hosts.h.password", "secrets are not allowed")
-    one(SECRET_CASES[1], "profiles.p.Pass-Phrase", "secrets are not allowed")
+    one(SECRET_CASES[0], "hosts.h.#3", "looks like a secret")
+    one(SECRET_CASES[1], "profiles.p.#1", "looks like a secret")
     one(SECRET_CASES[2], "hosts.h.credential", "private key")
     assert not any("not a known setting" in p for p in problems(SECRET_CASES[0]))
 
@@ -245,7 +252,8 @@ def test_ids_may_contain_secret_words():
 
 
 def test_broken_toml_says_where():
-    one('version = 1\nx = = 2', "file", "is not valid TOML", "line 2")
+    one('version = 1\nx = = 2', "file", "is not valid TOML near line 2, column 5")
+    one('version = 1\nx = "open', "file", "is not valid TOML at the end")
 
 
 def test_files(tmp_path):
@@ -266,3 +274,103 @@ def test_the_parsers_error_holds_the_text_which_is_why_it_is_dropped():
     with pytest.raises(tomllib.TOMLDecodeError) as e:
         tomllib.loads(f'a = "{SECRET}')
     assert SECRET in repr(vars(e.value))
+
+
+# ------------------------------------------------------------------------ nothing unchecked is repeated
+UNSAFE = [
+    f'version = 1\n"{SECRET}" = 1',
+    f'version = 1\n"\u001b]52;c;{SECRET}\u0007" = 1',
+    f'version = 1\n[hosts."{SECRET}\n"]\naddress = "h"\nuser = "u"',
+    f'version = 1\n[hosts."Bad{SECRET}"]\naddress = "h"\nuser = "u"',
+    f'version = 1\n[hosts.h]\naddress = "h"\nuser = "u"\n"{SECRET}\u001b[2J" = 1',
+    f'version = 1\n[hosts.h]\naddress = "h"\nuser = "u"\nprofile = "zq9{SECRET.lower()}"',
+    f'version = 1\n[hosts.h]\naddress = "h"\nuser = "u"\njump = "zq9{SECRET.lower()}"',
+    f'version = 1\n[hosts.h]\naddress = "h"\nuser = "u"\ngroups = ["zq9{SECRET.lower()}"]',
+    f'version = 1\n[groups.g]\nprofile = "zq9{SECRET.lower()}"',
+    f'version = 1\n[hosts.h]\naddress = "h"\nuser = "u"\ncredential = "agent:SHA256:{SECRET}"',
+    f'version = 1\n[hosts.h]\naddress = "h\u001b{SECRET}"\nuser = "u"',
+    f'version = 1\n[hosts.h]\naddress = "h"\nuser = "u"\ndescription = "\u001b[31m{SECRET}"',
+    f'version = 1\n"\u001b{SECRET}" = = 1',
+    f'version = 1\n[hosts.h]\naddress = "\u001b{SECRET}',
+    f'\u001b[2J{SECRET} =',
+]
+
+
+@pytest.mark.parametrize("text", UNSAFE)
+def test_unchecked_names_and_values_are_never_repeated(text):
+    with pytest.raises(InventoryError) as e:
+        parse(text, "inv\u001b[2J.toml")
+    assert SECRET not in full_text(e.value) and SECRET.lower() not in full_text(e.value)
+    assert all(str(p).isprintable() for p in e.value.problems) and e.value.source.isprintable()
+
+
+# ------------------------------------------------------------------------------------- read-only
+def test_the_inventory_cannot_be_changed(tmp_path):
+    f = tmp_path / "inv.toml"
+    data = b'version = 1\n[profiles.default]\nuser = "u"\n[groups.g]\n[hosts.a]\naddress = "a"\njump = ""\n[hosts.b]\naddress = "b"\njump = "a"\n'
+    f.write_bytes(data)
+    inv = inventory.load(f)
+    f.write_bytes(data.replace(b'"u"', b'"other"'))
+    assert inv.digest == hashlib.sha256(data).hexdigest() == parse(data.decode()).digest
+    assert inv.host("b").user == "u"
+    for mapping in (inv.hosts, inv.groups, inv.profiles, inv.host("a").sources, inv.profiles["default"].settings):
+        with pytest.raises(TypeError):
+            mapping["x"] = 1
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        inv.host("a").port = 1
+    assert hash(inv.host("a")) == hash(parse(data).host("a"))
+
+
+def test_values_given_to_the_classes_are_copied():
+    settings, sources = {"user": "u"}, {"user": "host"}
+    profile = Profile("p", settings)
+    host = Host("h", "h", 22, "u", CredentialRef("agent"), None, ["g"], sources=sources)
+    settings["user"], sources["user"] = "x", "x"
+    assert profile.settings["user"] == "u" and host.sources["user"] == "host" and host.groups == ("g",)
+
+
+def make(hosts):
+    return Inventory("x", "0" * 64, {h.id: h for h in hosts}, {}, {})
+
+
+def node(i, jump):
+    return Host(i, f"{i}.example", 22, "u", CredentialRef("agent"), jump)
+
+
+def test_chain_never_loops_on_an_inventory_made_by_hand():
+    with pytest.raises(ValueError, match="loop"):
+        make([node("a", "b"), node("b", "a")]).chain("a")
+    with pytest.raises(ValueError, match="loop"):
+        make([node("a", "a")]).chain("a")
+    with pytest.raises(ValueError, match="more than 8"):
+        make([node(f"h{i}", f"h{i - 1}" if i else None) for i in range(10)]).chain("h9")
+    with pytest.raises(KeyError):
+        make([node("a", "missing")]).chain("a")
+    assert len(make([node(f"h{i}", f"h{i - 1}" if i else None) for i in range(9)]).chain("h8")) == 9
+
+
+# ------------------------------------------------------------------------------------ fingerprints
+def fingerprint(seed=b"key"):
+    return "SHA256:" + base64.b64encode(hashlib.sha256(seed).digest()).decode().rstrip("=")
+
+
+@pytest.mark.parametrize("target,ok", [
+    (fingerprint(), True), (fingerprint(b"other"), True),
+    (fingerprint() + "=", False), (fingerprint()[:-1], False), (fingerprint() + "A", False),
+    ("SHA256:" + "!" * 43, False), ("sha256:" + fingerprint()[7:], False), ("MD5:" + fingerprint()[7:], False),
+])
+def test_agent_fingerprints(target, ok):
+    if ok:
+        assert CredentialRef.parse("agent:" + target).target == target
+    else:
+        with pytest.raises(ValueError):
+            CredentialRef.parse("agent:" + target)
+
+
+def test_a_fingerprint_with_bits_a_real_one_never_has():
+    alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    good = fingerprint()
+    odd = good[:-1] + alphabet[alphabet.index(good[-1]) + 1]  # 32 bytes leave the last 2 bits zero
+    CredentialRef.parse("agent:" + good)
+    with pytest.raises(ValueError):
+        CredentialRef.parse("agent:" + odd)

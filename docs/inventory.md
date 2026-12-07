@@ -1,7 +1,7 @@
 # Inventory
 
 One TOML file lists your hosts, their groups and shared settings (profiles).
-It holds **no secret**: a password, a passphrase or a private key in it is an error.
+It must hold **no secret**. Turbops refuses the secrets it can recognise; the limits are below.
 
 ## Example
 
@@ -43,7 +43,7 @@ with a key file, through `bastion`.
 
 | Table | Key | Meaning |
 |---|---|---|
-| top | `version` | Required. Always `1` for now |
+| top | `version` | Required. The whole number `1` (not `1.0`, `"1"` or `true`) |
 | `[hosts.ID]` | `address` | Required. A host name or an IP address, without user or port |
 | | `groups` | List of group ids |
 | | `profile` | A profile id |
@@ -87,20 +87,41 @@ A credential says where the key is, never what it is:
 | Value | Meaning |
 |---|---|
 | `agent:` | Any key in the SSH agent (the default) |
-| `agent:SHA256:...` | One key in the agent, by its fingerprint |
+| `agent:SHA256:...` | One key in the agent, by its fingerprint, as `ssh-add -l` shows it: `SHA256:` and 43 characters |
 | `file:PATH` | A private key file. If it has a passphrase, Turbops asks for it |
 | `keyring:SERVICE/NAME` | A secret in the system's keyring |
 
-The inventory only checks how a credential is written. It is used when connecting.
+The inventory only checks how a credential is written. Nothing asks the agent,
+opens the file or reads the keyring until a connection is made.
 
 ## Errors
 
-All problems are reported together. Each one names the file and the key, such as
-`hosts.web1.port: must be a number from 1 to 65535`.
+All problems are reported together, each with where it is:
+`hosts.web1.port: must be a whole number from 1 to 65535`.
 
-Messages repeat ids and key names, never other values from the file. That rule
-also covers broken TOML: the parser's own error, which holds the whole text, is
-never kept or chained.
+Messages repeat only **setting names Turbops knows** and **ids that passed their check**.
+Anything else is not repeated:
 
-Refused as secrets: keys whose name contains `password`, `passwd`, `passphrase`,
-`secret`, `token` or `private_key`, ignoring case, `-` and `_`. Also any text that contains `PRIVATE KEY` or `-----BEGIN`.
+- An unknown or badly written key is shown by its position in its table, counted
+  from 1: `hosts.web1.#3` is the third key of `web1`.
+- A reference to a group, profile or host that does not exist is not repeated.
+- Values are never repeated.
+- Broken TOML gives only a line and a column. The parser's own message is not
+  used, and its error, which holds the whole text, is never kept or chained.
+- Control characters in the file name are shown as `?`.
+
+## What the secret check can and cannot do
+
+It refuses:
+
+- keys whose name contains `password`, `passwd`, `passphrase`, `secret`, `token`
+  or `private_key`, ignoring case, `-` and `_`;
+- any text that contains `PRIVATE KEY` or `-----BEGIN`.
+
+It **cannot** recognise a secret written as an ordinary value, such as a password
+in `description`, a token in `user`, or a secret used as a host id. Those are
+loaded like any other text and appear wherever that value is used. Ids appear in
+messages. So do not put secrets in this file.
+
+The inventory, once loaded, cannot be changed: its tables are read-only copies.
+Its SHA-256 is that of the bytes that were read, so a record can say which file was used.
