@@ -18,6 +18,11 @@ the remote agent (0.5), and databases and messaging (0.6).
 
 ## Ready to start when
 
+**Changed on 2026-12-07:** the core and the command line (stage A of the
+[roadmap](roadmap.md)) start now. The desktop and the sessions in windows wait
+for TurboFrame 0.4.0 and still need the checks below.
+
+
 The terminal prototype passes these on Linux and Windows:
 
 - vim and tmux start, redraw after a resize and exit cleanly.
