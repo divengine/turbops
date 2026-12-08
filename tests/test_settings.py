@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""The desktop's settings (the colours) and Options > Colors, headless."""
+import asyncio
+import os
+import sys
+
+from textual_vision.constants import Command
+from turboframe.ui import themes
+from turboframe.ui.colors import ColorsDialog
+
+from turbops.core.home import Home
+from turbops.core.settings import Settings
+from turbops.desktop.app import CM_COLORS, TurbopsApp
+
+
+def test_settings_keep_only_the_colours(tmp_path):
+    store = Settings(tmp_path / "settings.json")
+    assert store.load() == {}  # no file: no settings
+    store.save({"palette": "borland", "colors": "256", "password": "x", "palette2": 1})
+    assert store.load() == {"palette": "borland", "colors": "256"}
+    assert "password" not in store.path.read_text(encoding="utf-8")
+    if sys.platform != "win32":
+        assert os.stat(store.path).st_mode & 0o077 == 0  # private to the user
+
+
+def test_a_broken_file_reads_as_no_settings(tmp_path):
+    store = Settings(tmp_path / "settings.json")
+    for text in ("{not json", "[1, 2]", '{"palette": 3}'):
+        store.path.write_text(text, encoding="utf-8")
+        assert store.load() == {}
+
+
+def run(home, check):
+    async def go():
+        app = TurbopsApp(home)
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.pause()
+            await check(app, pilot)
+    asyncio.run(go())
+
+
+def test_options_colors_keeps_the_theme_for_the_next_start(tmp_path):
+    home = Home(tmp_path / "t")
+    home.prepare()
+    other = next(name for name in themes.THEMES if name != themes.DEFAULT)
+
+    async def check(app, pilot):
+        options = app.init_menu_bar().items[2]
+        assert options.plain_name == "Options" and options.sub_menu.items[0].command == CM_COLORS
+        app.run_command(CM_COLORS)
+        for _ in range(10):
+            await pilot.pause()
+        [dialog] = app.screen.query(ColorsDialog)
+        dialog.themes.value = 1 << dialog.names.index(other)  # chosen in the list, then OK
+        dialog.end_modal(Command.OK)
+        for _ in range(10):
+            await pilot.pause()
+        assert app.theme == other
+    run(home, check)
+    assert Settings(home.settings).load()["palette"] == other
+    started = TurbopsApp(home)
+    assert started.theme == other

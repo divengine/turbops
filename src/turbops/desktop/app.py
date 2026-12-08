@@ -26,6 +26,7 @@ from turbops import __version__
 from turbops.core.editing import change, put_host, remove_host
 from turbops.core.home import Home
 from turbops.core.inventory import Host, Inventory, InventoryError, load
+from turbops.core.settings import Settings
 from turbops.desktop import console, trust
 from turbops.desktop.servers import Entry, ServerDialog, fields
 
@@ -41,8 +42,9 @@ CM_EDIT = Command.USER + 9
 CM_REMOVE = Command.USER + 10
 CM_CHECK_KEY = Command.USER + 11
 CM_CONNECT = Command.USER + 12
+CM_COLORS = Command.USER + 13
 COMMANDS = (CM_SERVERS, CM_RELOAD, CM_TILE, CM_NEXT, CM_CLOSE, CM_KEYS, CM_ABOUT, CM_ADD, CM_EDIT, CM_REMOVE,
-            CM_CHECK_KEY, CM_CONNECT)
+            CM_CHECK_KEY, CM_CONNECT, CM_COLORS)
 check_commands(COMMANDS)
 
 KEYS = """F10 opens the menu. Alt+number brings that window up; F6 the next one.
@@ -54,7 +56,7 @@ Servers > Check host key asks the selected server for its key and compares it wi
 In a console every key goes to the server but Ctrl+], which gives the keyboard back to the desktop (F10, Alt+number)
 until you click the console. Shift+PageUp and Shift+PageDown scroll its history; Shift+drag selects and copies.
 Window > Tile arranges the windows; Window > Close (or the window's close box) ends that console's session.
-Servers are kept in the inventory file shown in the list's title."""
+Servers are kept in the inventory file shown in the list's title. Options > Colors changes the theme."""
 
 EMPTY = "No servers yet. Insert, or Servers > Add, adds one."
 
@@ -66,7 +68,14 @@ def describe(host: Host) -> str:
 
 
 class ServerList(ListBox):
-    """The list's own keys, plus Insert (add), F4 (edit) and Delete (remove)."""
+    """The list's own keys, plus Insert (add), F4 (edit) and Delete (remove). Its colours are the theme's lists'
+    (Turbo Pascal's: black on cyan), the chosen server the other way round (cyan on black)."""
+
+    DEFAULT_CSS = """
+    ServerList { background: $tf-list-bg; }
+    ServerList > .list-viewer--normal { color: $tf-list-text; background: $tf-list-bg; }
+    ServerList > .list-viewer--focused { color: $tf-list-bg; background: $tf-list-text; }
+    """
 
     def tv_handle_key(self, event) -> bool:
         command = {"insert": CM_ADD, "f4": CM_EDIT, "delete": CM_REMOVE}.get(event.key)
@@ -106,11 +115,11 @@ class ServersWindow(TVWindow):
 
 class TurbopsApp(ConsoleMixin, DesktopApp):
     TITLE = "Turbops"
-    colors_store = None  # the theme is not saved yet
     CONSOLE_IN_WEB = False  # in web mode a local console would be a shell on the host: off (docs/console.md)
 
     def __init__(self, home: Home) -> None:
         self.home = home
+        self.colors_store = Settings(home.settings)  # Options > Colors: the theme, kept for the next start
         self.inventory: Inventory | None = None
         self.problem: str | None = None
         self.servers: ServersWindow | None = None
@@ -125,6 +134,7 @@ class TurbopsApp(ConsoleMixin, DesktopApp):
                     MenuItem("~R~eload", CM_RELOAD), Separator(), MenuItem("E~x~it", Command.QUIT, "Alt+X")),
             SubMenu("~W~indow", MenuItem("~T~ile", CM_TILE), MenuItem("~N~ext", CM_NEXT, "F6"),
                     MenuItem("~C~lose", CM_CLOSE)),
+            SubMenu("~O~ptions", MenuItem("~C~olors...", CM_COLORS)),
             SubMenu("~H~elp", MenuItem("~K~eys", CM_KEYS), MenuItem("~A~bout", CM_ABOUT)),
         ])
 
@@ -205,6 +215,8 @@ class TurbopsApp(ConsoleMixin, DesktopApp):
         elif command == CM_CLOSE:
             if window := self.active_window():
                 window.close()
+        elif command == CM_COLORS:
+            await self.choose_colors()
         elif command == CM_KEYS:
             await self.run_dialog(information("Keys", KEYS))
         elif command == CM_ABOUT:
