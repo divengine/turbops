@@ -27,6 +27,17 @@ The first start creates the folder, readable only by you on Linux, and `hosts.to
 nothing else. The format is in [inventory.md](inventory.md). A file Turbops cannot accept is reported by place
 and setting, never by value, and no server is shown until it is fixed.
 
+`settings.json`, beside it, keeps the colours chosen in Options > Colors (`palette`, the theme, and `colors`,
+the colour depth) and nothing else. Turbops writes it, private to you, when you press OK there; a file it
+cannot read means the default theme.
+
+## Colours
+
+Options > Colors is TurboFrame's: the desktop takes each theme as you move through the list, OK keeps it for
+the next start, Cancel goes back. The colour depth (automatic, true colour, 256 or 16) is for a terminal that
+says less than it can, as often over SSH or tmux, and applies from the next start. The server list uses the
+theme's list colours: in the default theme black on cyan, the selected server cyan on black.
+
 ## Keys
 
 | Key | Does |

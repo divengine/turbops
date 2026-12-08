@@ -15,6 +15,7 @@ from pathlib import Path
 INVENTORY = "hosts.toml"
 KNOWN_HOSTS = "known_hosts"
 DATABASE = "turbops.db"
+SETTINGS = "settings.json"
 
 STARTER = """\
 # Turbops inventory. Servers added in Turbops are saved here; you may edit it by hand too.
@@ -64,6 +65,11 @@ class Home:
     @property
     def database(self) -> Path:
         return self.path / DATABASE
+
+    @property
+    def settings(self) -> Path:
+        """The desktop's settings: the colours only (docs/desktop.md)."""
+        return self.path / SETTINGS
 
     @staticmethod
     def user_known_hosts() -> Path:
