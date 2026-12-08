@@ -13,6 +13,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 INVENTORY = "hosts.toml"
+KNOWN_HOSTS = "known_hosts"
+DATABASE = "turbops.db"
 
 STARTER = """\
 # Turbops inventory. Servers added in Turbops are saved here; you may edit it by hand too.
@@ -53,6 +55,20 @@ class Home:
     @property
     def inventory(self) -> Path:
         return self.path / INVENTORY
+
+    @property
+    def known_hosts(self) -> Path:
+        """Turbops's own known_hosts: the only one it writes."""
+        return self.path / KNOWN_HOSTS
+
+    @property
+    def database(self) -> Path:
+        return self.path / DATABASE
+
+    @staticmethod
+    def user_known_hosts() -> Path:
+        """The user's ~/.ssh/known_hosts: read, never written."""
+        return Path.home() / ".ssh" / "known_hosts"
 
     def prepare(self) -> bool:
         """Create the folder (private to the user) and a starter inventory if there is none. True if created."""

@@ -78,11 +78,12 @@ def change(path: str | Path, digest: str, edit: Callable[[dict], None]) -> Inven
 
 
 def _write(path: Path, old: bytes, new: bytes) -> None:
-    _atomic(path.with_name(path.name + ".bak"), old)
-    _atomic(path, new)
+    write_atomically(path.with_name(path.name + ".bak"), old)
+    write_atomically(path, new)
 
 
-def _atomic(path: Path, data: bytes) -> None:
+def write_atomically(path: Path, data: bytes) -> None:
+    """``data`` in a new file next to ``path``, flushed to disk, then put in its place. Private to the user."""
     temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0), 0o600)
     try:

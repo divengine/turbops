@@ -19,6 +19,7 @@ from turbops import __version__
 from turbops.core.editing import change, put_host, remove_host
 from turbops.core.home import Home
 from turbops.core.inventory import Host, Inventory, InventoryError, load
+from turbops.desktop import trust
 from turbops.desktop.servers import Entry, ServerDialog, fields
 
 CM_SERVERS = Command.USER + 1
@@ -31,12 +32,15 @@ CM_ABOUT = Command.USER + 7
 CM_ADD = Command.USER + 8
 CM_EDIT = Command.USER + 9
 CM_REMOVE = Command.USER + 10
-COMMANDS = (CM_SERVERS, CM_RELOAD, CM_TILE, CM_NEXT, CM_CLOSE, CM_KEYS, CM_ABOUT, CM_ADD, CM_EDIT, CM_REMOVE)
+CM_CHECK_KEY = Command.USER + 11
+COMMANDS = (CM_SERVERS, CM_RELOAD, CM_TILE, CM_NEXT, CM_CLOSE, CM_KEYS, CM_ABOUT, CM_ADD, CM_EDIT, CM_REMOVE,
+            CM_CHECK_KEY)
 check_commands(COMMANDS)
 
 KEYS = """F10 opens the menu. Alt+number brings that window up; F6 the next one.
 
 In the server list: Insert adds a server, Enter edits the selected one, Delete removes it.
+Servers > Check host key asks the selected server for its key and compares it with known_hosts.
 Servers are kept in the inventory file shown in the list's title."""
 
 EMPTY = "No servers yet. Insert, or Servers > Add, adds one."
@@ -101,7 +105,8 @@ class TurbopsApp(DesktopApp):
     def init_menu_bar(self) -> Menu:
         return Menu([
             SubMenu("~S~ervers", MenuItem("~A~dd...", CM_ADD, "Ins"), MenuItem("~E~dit...", CM_EDIT, "Enter"),
-                    MenuItem("Re~m~ove", CM_REMOVE, "Del"), Separator(), MenuItem("~L~ist", CM_SERVERS),
+                    MenuItem("Re~m~ove", CM_REMOVE, "Del"), Separator(),
+                    MenuItem("~C~heck host key...", CM_CHECK_KEY), Separator(), MenuItem("~L~ist", CM_SERVERS),
                     MenuItem("~R~eload", CM_RELOAD), Separator(), MenuItem("E~x~it", Command.QUIT, "Alt+X")),
             SubMenu("~W~indow", MenuItem("~T~ile", CM_TILE), MenuItem("~N~ext", CM_NEXT, "F6"),
                     MenuItem("~C~lose", CM_CLOSE)),
@@ -164,12 +169,14 @@ class TurbopsApp(DesktopApp):
             await self.run_dialog(information("About", f"Turbops {__version__}\nInventory: {self.home.inventory}"))
         elif command == CM_ADD:
             await self.edit_server(None)
-        elif command in (CM_EDIT, CM_REMOVE):
+        elif command in (CM_EDIT, CM_REMOVE, CM_CHECK_KEY):
             host = self.servers.selected() if self.servers is not None and self.servers.is_attached else None
             if host is None:
                 self.hint("Select a server in the list first.")
             elif command == CM_EDIT:
                 await self.edit_server(host)
+            elif command == CM_CHECK_KEY:
+                await trust.check(self, host)
             else:
                 await self.remove_server(host)
 

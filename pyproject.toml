@@ -22,7 +22,10 @@ classifiers = [
 ]
 # The core uses the standard library only (docs/architecture.md); the desktop needs TurboFrame and its console.
 # TurboFrame by the commit of its tag v0.4.0. Never "turboframe" from PyPI: that is another project (docs/study.md).
-dependencies = ["turboframe[console] @ git+https://github.com/divengine/turboframe@9ecacde26ad9640877e3e4fcbeaa3eb69cd24c98"]
+dependencies = [
+    "turboframe[console] @ git+https://github.com/divengine/turboframe@9ecacde26ad9640877e3e4fcbeaa3eb69cd24c98",
+    "asyncssh>=2.24.2,<3",  # SSH, outside the core (docs/decisions.md, D3)
+]
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
