@@ -1,7 +1,7 @@
 # The desktop
 
-`turbops` opens a TurboFrame desktop in the terminal. Roadmap step S1: for now it shows the servers of the
-inventory; the server dialog (S2), host keys (S3) and SSH consoles (S4) follow.
+`turbops` opens a TurboFrame desktop in the terminal, with the servers of the inventory. You add, edit and
+remove servers there (roadmap step S2). Host keys (S3) and SSH consoles (S4) follow.
 
 ## Run it
 
@@ -32,9 +32,19 @@ and setting, never by value, and no server is shown until it is fixed.
 | F10 | The menu |
 | Alt+X | Exit |
 | Alt+number, F6 | That window, the next window |
-| Enter, in the server list | Shows the selected server |
+| Insert, in the server list | Add a server |
+| Enter, in the server list | Edit the selected server |
+| Delete, in the server list | Remove the selected server, after a question |
 
-Servers > Reload reads the inventory again after you edit it.
+Servers > Reload reads the inventory again after you edit it by hand.
+
+## Adding a server
+
+Servers > Add (or Insert) opens the server dialog: a name (`a-z`, `0-9`, `.`, `_`, `-`), the address (a host
+name or IP address, without user or port), the port, the user, and how to log in: the SSH agent, or a key
+file, chosen with Browse. Only the key file's path is saved, never the key. A key with a passphrase: the
+passphrase is asked when you connect and never kept. If something is wrong the dialog stays open with what you
+typed and says what to fix. How the file is saved: [inventory.md](inventory.md), "Saved by Turbops".
 
 ## Web mode
 
