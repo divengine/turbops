@@ -141,10 +141,10 @@ def test_a_problem_keeps_the_dialog_with_what_was_typed(tmp_path):
     run(tmp_path, check)
 
 
-def test_enter_edits_the_selected_server(tmp_path):
+def test_f4_edits_the_selected_server(tmp_path):
     async def check(app, pilot, home):
         app.servers.list.focus()
-        await pilot.press("enter")  # db1 is first
+        await pilot.press("f4")  # db1 is first
         d = await dialog(app, pilot)
         assert d.name_line.data == "db1" and d.port_line.data == "2222" and d.auth.value == 2
         d.port_line.data = "2223"

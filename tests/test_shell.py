@@ -1,0 +1,272 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""A shell through SshChannel, from an SSH server started in this process on 127.0.0.1 with a fake shell."""
+import asyncio
+
+import pytest
+from turboframe.console.channel import MAX_PENDING, ChannelFull
+
+from turbops.transport import ssh
+
+asyncssh = ssh.asyncssh
+HOST = asyncssh.generate_private_key("ssh-ed25519")
+USER_KEY = asyncssh.generate_private_key("ssh-ed25519")
+
+
+class Server(asyncssh.SSHServer):
+    def begin_auth(self, username):
+        return True
+
+    def public_key_auth_supported(self):
+        return True
+
+    def validate_public_key(self, username, key):
+        return username == "ops" and key.public_data == USER_KEY.public_data
+
+
+async def fake_shell(process):
+    """Says its terminal and size, echoes lines, exits 3 on "exit", resizes on request, floods on "flood"."""
+    process.stdout.write(f"term={process.get_terminal_type()} size={process.get_terminal_size()[:2]}\r\n")
+    try:
+        async for line in process.stdin:
+            line = line.strip()
+            if line == "exit":
+                process.exit(3)
+                return
+            if line == "size":
+                process.stdout.write(f"size={process.get_terminal_size()[:2]}\r\n")
+            elif line == "drop":
+                process.channel.get_connection().abort()
+                return
+            else:
+                process.stdout.write(f"got {line}\r\n")
+    except asyncssh.TerminalSizeChanged:
+        process.stdout.write("resized\r\n")
+        process.exit(0)
+
+
+def serve(check, keys=(HOST,)):
+    async def go():
+        server = await asyncssh.listen("127.0.0.1", 0, server_host_keys=list(keys), server_factory=Server,
+                                       process_factory=fake_shell, encoding="utf-8", line_editor=False)
+        port = server.sockets[0].getsockname()[1]
+        try:
+            await asyncio.wait_for(check(port), 30)
+        finally:
+            server.close()
+            await server.wait_closed()
+    asyncio.run(go())
+
+
+async def until(channel, text):
+    seen = b""
+    while text.encode() not in seen:
+        data = await channel.read()
+        assert data, f"ended before {text!r}: {seen!r}"
+        seen += data
+    return seen
+
+
+def shell(port, keys=(USER_KEY,), host_key=HOST.public_data, cols=100, rows=30):
+    return ssh.open_shell("127.0.0.1", port, "ops", host_key, list(keys), cols, rows, timeout=10)
+
+
+def test_a_shell_with_a_terminal_its_input_and_status():
+    async def check(port):
+        channel = await shell(port)
+        assert b"term=xterm-256color size=(100, 30)" in await until(channel, "size=(100, 30)")
+        channel.write(b"hello\n")
+        await until(channel, "got hello")
+        channel.write(b"exit\n")
+        while await channel.read():
+            pass
+        assert await channel.read() == b""
+        await channel.close()
+        await channel.close()  # again: the same close
+        assert channel.exit_status == 3 and channel.failure is None
+        channel.write(b"more")  # nothing, and no error
+        channel.resize(80, 24)
+    serve(check)
+
+
+def test_resize_reaches_the_server():
+    async def check(port):
+        channel = await shell(port)
+        await until(channel, "size=")
+        channel.resize(120, 40)
+        await until(channel, "resized")
+        await channel.close()
+    serve(check)
+
+
+def test_another_host_key_is_refused_before_logging_in():
+    other = asyncssh.generate_private_key("ssh-ed25519")
+
+    async def check(port):
+        with pytest.raises(ssh.NotConnected, match="another host key"):
+            await shell(port, host_key=other.public_data)
+    serve(check)
+
+
+def test_a_key_the_server_refuses():
+    async def check(port):
+        with pytest.raises(ssh.NotConnected, match="refused the key for ops"):
+            await shell(port, keys=[asyncssh.generate_private_key("ssh-ed25519")])
+    serve(check)
+
+
+def test_no_keys_and_a_bad_host_key_are_refused_without_connecting():
+    async def go():
+        with pytest.raises(ssh.NotConnected, match="no key"):
+            await ssh.open_shell("127.0.0.1", 1, "ops", HOST.public_data, [], 80, 24)
+        with pytest.raises(ssh.NotConnected, match="cannot be used"):
+            await ssh.open_shell("127.0.0.1", 1, "ops", b"junk", [USER_KEY], 80, 24)
+    asyncio.run(go())
+
+
+def test_a_lost_connection_ends_the_output_with_a_failure():
+    async def check(port):
+        channel = await shell(port)
+        await until(channel, "size=")
+        channel.write(b"drop\n")
+        while await channel.read():
+            pass
+        assert channel.failure == "The connection was lost." and channel.exit_status is None
+        await channel.close()
+    serve(check)
+
+
+def test_input_past_the_limit_is_refused_whole():
+    async def check(port):
+        channel = await shell(port)
+        await until(channel, "size=")
+        channel.chan.get_write_buffer_size = lambda: MAX_PENDING - 3
+        with pytest.raises(ChannelFull):
+            channel.write(b"four")
+        channel.write(b"abc")  # fits
+        await channel.close()
+    serve(check)
+
+
+def test_close_ends_a_pending_read():
+    async def check(port):
+        channel = await shell(port)
+        await until(channel, "size=")
+        pending = asyncio.ensure_future(channel.read())
+        await asyncio.sleep(0.05)
+        await channel.close()
+        assert await asyncio.wait_for(pending, 5) == b""
+    serve(check)
+
+
+def test_reading_past_the_limit_pauses_and_resumes():
+    channel = ssh.SshChannel()
+
+    class Chan:
+        paused = resumed = 0
+
+        def pause_reading(self):
+            self.paused += 1
+
+        def resume_reading(self):
+            self.resumed += 1
+    channel.chan = Chan()
+    block = b"x" * 65536
+    for _ in range(16):
+        channel._arrived(block)
+    assert channel.chan.paused == 1
+
+    async def go():
+        assert await channel.read() == block
+    asyncio.run(go())
+    assert channel.chan.resumed == 1
+
+
+def test_key_files(tmp_path):
+    plain, locked, junk = tmp_path / "plain", tmp_path / "locked", tmp_path / "junk"
+    USER_KEY.write_private_key(plain)
+    USER_KEY.write_private_key(locked, passphrase="right")
+    junk.write_text("not a key")
+    assert ssh.load_key(plain).public_data == USER_KEY.public_data
+    with pytest.raises(ssh.NeedsPassphrase):
+        ssh.load_key(locked)
+    with pytest.raises(ssh.NotConnected, match="not the key's") as wrong:
+        ssh.load_key(locked, "wrong")
+    assert not isinstance(wrong.value, ssh.NeedsPassphrase)
+    assert ssh.load_key(locked, "right").public_data == USER_KEY.public_data
+    with pytest.raises(ssh.NotConnected, match="not a private key"):
+        ssh.load_key(junk)
+    with pytest.raises(ssh.NotConnected, match="does not exist"):
+        ssh.load_key(tmp_path / "missing")
+
+
+def test_agent_keys_without_an_agent(monkeypatch):
+    async def none():
+        return None
+    monkeypatch.setattr(asyncssh, "connect_agent", none)
+    with pytest.raises(ssh.NotConnected, match="No SSH agent"):
+        asyncio.run(ssh.agent_keys())
+
+
+def test_agent_keys_filtered_by_fingerprint(monkeypatch):
+    other = asyncssh.generate_private_key("ssh-ed25519")
+
+    class Agent:
+        closed = False
+
+        async def get_keys(self):
+            return [USER_KEY, other]
+
+        def close(self):
+            self.closed = True
+    agent = Agent()
+
+    async def connect():
+        return agent
+    monkeypatch.setattr(asyncssh, "connect_agent", connect)
+    held, keys = asyncio.run(ssh.agent_keys(other.get_fingerprint("sha256")))
+    assert held is agent and keys == [other]
+    with pytest.raises(ssh.NotConnected, match="does not hold"):
+        asyncio.run(ssh.agent_keys("SHA256:" + "A" * 43))
+    assert agent.closed
+
+
+def test_a_session_that_never_opens_times_out(monkeypatch):
+    async def never(self, *args, **kwargs):
+        await asyncio.Event().wait()
+    monkeypatch.setattr(asyncssh.SSHClientConnection, "create_session", never)
+
+    async def check(port):
+        with pytest.raises(ssh.NotConnected, match="No answer within 1 seconds"):
+            await ssh.open_shell("127.0.0.1", port, "ops", HOST.public_data, [USER_KEY], 80, 24, timeout=1)
+    serve(check)
+
+
+class SlowAgent:
+    closed = False
+
+    async def get_keys(self):
+        await asyncio.Event().wait()
+
+    def close(self):
+        self.closed = True
+
+
+def test_the_agent_is_closed_when_it_times_out_or_is_cancelled(monkeypatch):
+    agents = []
+
+    async def connect():
+        agents.append(SlowAgent())
+        return agents[-1]
+    monkeypatch.setattr(asyncssh, "connect_agent", connect)
+
+    async def go():
+        with pytest.raises(ssh.NotConnected, match="did not answer"):
+            await ssh.agent_keys(timeout=0.1)
+        assert agents[0].closed
+        task = asyncio.ensure_future(ssh.agent_keys(timeout=30))
+        await asyncio.sleep(0.05)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert agents[1].closed
+    asyncio.run(go())

@@ -1,0 +1,238 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Servers in console windows, headless: the host key check and the shell are replaced, no network."""
+import asyncio
+
+import pytest
+from textual_vision.constants import Command
+from turboframe.console.channel import FakeChannel
+from turboframe.ui.dialogs import TVDialog
+
+from test_hostkeys import K1
+from turbops.core.home import Home
+from turbops.desktop import console, trust
+from turbops.desktop.app import CM_CONNECT, TurbopsApp
+from turbops.desktop.console import PassphraseDialog
+from turbops.transport import ssh
+
+INVENTORY = """\
+version = 1
+[hosts.web1]
+address = "web.test"
+user = "deploy"
+[hosts.db1]
+address = "db.test"
+port = 2222
+user = "admin"
+credential = "file:{key}"
+[hosts.vault]
+address = "vault.test"
+user = "ops"
+credential = "keyring:turbops/vault"
+"""
+USER_KEY = ssh.asyncssh.generate_private_key("ssh-ed25519")
+
+
+class Agent:
+    closed = False
+
+    def close(self):
+        self.closed = True
+
+
+@pytest.fixture
+def world(tmp_path, monkeypatch):
+    """A home with three servers, a trusted key for any of them, an agent with one key, and a shell that
+    records how it was opened and hands back a FakeChannel."""
+    key = tmp_path / "id_locked"
+    USER_KEY.write_private_key(key, passphrase="right")
+    home = Home(tmp_path / "t")
+    home.prepare()
+    home.inventory.write_text(INVENTORY.format(key=key.as_posix()), encoding="utf-8")
+    state = {"checked": [], "opened": [], "channels": [], "agent": Agent(), "refuse": None}
+
+    async def check(app, host):
+        state["checked"].append(host.id)
+        return K1
+
+    async def agent_keys(fingerprint=""):
+        return state["agent"], ["agent-key"]
+
+    async def open_shell(address, port, user, host_key, keys, cols, rows, timeout=15):
+        if state["refuse"]:
+            raise ssh.NotConnected(state["refuse"])
+        state["opened"].append((address, port, user, host_key, list(keys), (cols, rows)))
+        channel = FakeChannel()
+        state["channels"].append(channel)
+        return channel
+    monkeypatch.setattr(trust, "check", check)
+    monkeypatch.setattr(ssh, "agent_keys", agent_keys)
+    monkeypatch.setattr(ssh, "open_shell", open_shell)
+    state["home"] = home
+    return state
+
+
+def run(world, check):
+    async def go():
+        app = TurbopsApp(world["home"])
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.pause()
+            await check(app, pilot)
+    asyncio.run(go())
+
+
+async def settle(pilot, n=15):
+    for _ in range(n):
+        await pilot.pause()
+
+
+async def connect(app, pilot, name):
+    app.servers.list.focus_item([h.id for h in app.servers.hosts].index(name))
+    app.run_command(CM_CONNECT)
+    await settle(pilot)
+
+
+def dialogs(app, kind=TVDialog):
+    return list(app.screen.query(kind))
+
+
+def shown(window):
+    emulator = window.view.session.emulator
+    return "\n".join("".join(c.char for c in emulator.row(r, 0)) for r in range(emulator.rows))
+
+
+def test_a_server_opens_in_a_console_window_with_the_checked_key(world):
+    async def check(app, pilot):
+        await connect(app, pilot, "web1")
+        windows = console.consoles(app)
+        assert len(windows) == 1 and windows[0].title == "web1: deploy@web.test"
+        address, port, user, host_key, keys, size = world["opened"][0]
+        assert (address, port, user, host_key, keys) == ("web.test", 22, "deploy", K1, ["agent-key"])
+        assert world["agent"].closed  # the agent is let go once logged in
+        view, channel = windows[0].view, world["channels"][0]
+        assert view.session is not None and view.has_focus
+        assert channel.sizes and channel.sizes[-1] == (view.size.width, view.size.height)
+        channel.give(b"hello from web1")
+        await settle(pilot)
+        assert "hello from web1" in shown(windows[0])
+        await pilot.press("l", "s")
+        assert channel.sent == b"ls"
+    run(world, check)
+
+
+def test_several_consoles_at_once_tiled_and_one_closed(world):
+    async def check(app, pilot):
+        await connect(app, pilot, "web1")
+        await connect(app, pilot, "web1")
+        windows = console.consoles(app)
+        assert len(windows) == 2 and len({w.number for w in windows}) == 2
+        app.desktop.tile()
+        await settle(pilot)
+        windows[0].close()
+        await settle(pilot)
+        assert world["channels"][0].closed and not world["channels"][1].closed
+        assert console.consoles(app) == [windows[1]]
+    run(world, check)
+
+
+def test_a_refused_shell_says_why_and_leaves_no_window(world):
+    world["refuse"] = "The server refused the key for deploy."
+
+    async def check(app, pilot):
+        await connect(app, pilot, "web1")
+        assert not console.consoles(app)
+        assert "refused the key" in str(dialogs(app)[0].query_one("Static").render())
+        assert world["agent"].closed
+    run(world, check)
+
+
+def test_a_failed_host_key_check_stops_before_the_credential(world, monkeypatch):
+    async def refuse(app, host):
+        return None
+    monkeypatch.setattr(trust, "check", refuse)
+
+    async def check(app, pilot):
+        await connect(app, pilot, "web1")
+        assert not console.consoles(app) and not world["opened"] and not world["agent"].closed
+    run(world, check)
+
+
+def test_keyring_is_refused_before_asking_the_server(world):
+    async def check(app, pilot):
+        await connect(app, pilot, "vault")
+        assert world["checked"] == [] and not world["opened"]
+        assert "Keyring" in str(dialogs(app)[0].query_one("Static").render())
+    run(world, check)
+
+
+def test_a_locked_key_file_asks_its_passphrase_again_when_wrong(world):
+    async def check(app, pilot):
+        await connect(app, pilot, "db1")
+        first = dialogs(app, PassphraseDialog)
+        assert len(first) == 1 and first[0].answer.password
+        first[0].answer.data = "wrong"
+        first[0].answer.focus()
+        await pilot.press("enter")
+        await settle(pilot)
+        second = dialogs(app, PassphraseDialog)
+        assert len(second) == 1 and second[0] is not first[0] and "not the key's" in second[0].text
+        assert first[0].value == "" and first[0].answer.data == ""  # not kept, the line emptied
+        second[0].answer.data = "right"
+        second[0].answer.focus()
+        await pilot.press("enter")
+        await settle(pilot)
+        (_, port, user, _, keys, _), = world["opened"]
+        assert (port, user) == (2222, "admin") and keys[0].public_data == USER_KEY.public_data
+        assert second[0].value == "" and second[0].answer.data == "" and len(console.consoles(app)) == 1
+    run(world, check)
+
+
+def test_cancelling_the_passphrase_connects_nothing(world):
+    async def check(app, pilot):
+        await connect(app, pilot, "db1")
+        dialog, = dialogs(app, PassphraseDialog)
+        dialog.answer.data = "typed"
+        await pilot.press("escape")
+        await settle(pilot)
+        assert not world["opened"] and not console.consoles(app)
+        assert dialog.answer.data == "" and dialog.value == ""
+    run(world, check)
+
+
+def test_exit_asks_with_open_consoles_and_closes_them(world):
+    async def check(app, pilot):
+        await connect(app, pilot, "web1")
+        app.run_command(Command.QUIT)
+        await settle(pilot)
+        assert app.dialog_open() and app.is_running
+        await pilot.press("escape")  # no: stays
+        await settle(pilot)
+        assert app.is_running and not world["channels"][0].closed
+        app.run_command(Command.QUIT)
+        await settle(pilot)
+        await pilot.press("y")
+        await settle(pilot)
+        assert world["channels"][0].closed
+    run(world, check)
+
+
+def test_an_ended_console_does_not_hold_up_exit(world):
+    async def check(app, pilot):
+        await connect(app, pilot, "web1")
+        world["channels"][0].end(0)
+        await settle(pilot)
+        assert not console.consoles(app)[0].open
+        app.run_command(Command.QUIT)
+        await settle(pilot)
+        assert not app.is_running or not app.dialog_open()
+    run(world, check)
+
+
+def test_a_window_that_cannot_be_placed_closes_the_shell(world, monkeypatch):
+    async def check(app, pilot):
+        def broken(window):
+            raise RuntimeError("no room")
+        monkeypatch.setattr(app, "insert_window", broken)
+        await connect(app, pilot, "web1")
+        assert world["opened"] and world["channels"][0].closed and not console.consoles(app)
+        assert app.is_running and "could not be opened" in str(dialogs(app)[0].query_one("Static").render())
+    run(world, check)

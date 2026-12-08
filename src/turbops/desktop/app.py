@@ -19,7 +19,7 @@ from turbops import __version__
 from turbops.core.editing import change, put_host, remove_host
 from turbops.core.home import Home
 from turbops.core.inventory import Host, Inventory, InventoryError, load
-from turbops.desktop import trust
+from turbops.desktop import console, trust
 from turbops.desktop.servers import Entry, ServerDialog, fields
 
 CM_SERVERS = Command.USER + 1
@@ -33,14 +33,20 @@ CM_ADD = Command.USER + 8
 CM_EDIT = Command.USER + 9
 CM_REMOVE = Command.USER + 10
 CM_CHECK_KEY = Command.USER + 11
+CM_CONNECT = Command.USER + 12
 COMMANDS = (CM_SERVERS, CM_RELOAD, CM_TILE, CM_NEXT, CM_CLOSE, CM_KEYS, CM_ABOUT, CM_ADD, CM_EDIT, CM_REMOVE,
-            CM_CHECK_KEY)
+            CM_CHECK_KEY, CM_CONNECT)
 check_commands(COMMANDS)
 
 KEYS = """F10 opens the menu. Alt+number brings that window up; F6 the next one.
 
-In the server list: Insert adds a server, Enter edits the selected one, Delete removes it.
+In the server list: Enter connects to the selected server in a new console window, Insert adds a server,
+F4 edits the selected one, Delete removes it.
 Servers > Check host key asks the selected server for its key and compares it with known_hosts.
+
+In a console every key goes to the server but Ctrl+], which gives the keyboard back to the desktop (F10, Alt+number)
+until you click the console. Shift+PageUp and Shift+PageDown scroll its history; Shift+drag selects and copies.
+Window > Tile arranges the windows; Window > Close (or the window's close box) ends that console's session.
 Servers are kept in the inventory file shown in the list's title."""
 
 EMPTY = "No servers yet. Insert, or Servers > Add, adds one."
@@ -53,10 +59,10 @@ def describe(host: Host) -> str:
 
 
 class ServerList(ListBox):
-    """The list's own keys, plus Insert (add) and Delete (remove)."""
+    """The list's own keys, plus Insert (add), F4 (edit) and Delete (remove)."""
 
     def tv_handle_key(self, event) -> bool:
-        command = {"insert": CM_ADD, "delete": CM_REMOVE}.get(event.key)
+        command = {"insert": CM_ADD, "f4": CM_EDIT, "delete": CM_REMOVE}.get(event.key)
         if command:
             self.app.run_command(command)
             return True
@@ -64,7 +70,7 @@ class ServerList(ListBox):
 
 
 class ServersWindow(TVWindow):
-    """The servers of the inventory, one a line. Insert adds, Enter edits, Delete removes."""
+    """The servers of the inventory, one a line. Enter connects, Insert adds, F4 edits, Delete removes."""
 
     def __init__(self, **kwargs) -> None:
         super().__init__("Servers", **kwargs)
@@ -88,7 +94,7 @@ class ServersWindow(TVWindow):
 
     def on_list_viewer_item_selected(self, message: ListViewer.ItemSelected) -> None:
         message.stop()
-        self.app.run_command(CM_EDIT)
+        self.app.run_command(CM_CONNECT)
 
 
 class TurbopsApp(DesktopApp):
@@ -104,7 +110,8 @@ class TurbopsApp(DesktopApp):
 
     def init_menu_bar(self) -> Menu:
         return Menu([
-            SubMenu("~S~ervers", MenuItem("~A~dd...", CM_ADD, "Ins"), MenuItem("~E~dit...", CM_EDIT, "Enter"),
+            SubMenu("~S~ervers", MenuItem("C~o~nnect", CM_CONNECT, "Enter"), Separator(),
+                    MenuItem("~A~dd...", CM_ADD, "Ins"), MenuItem("~E~dit...", CM_EDIT, "F4"),
                     MenuItem("Re~m~ove", CM_REMOVE, "Del"), Separator(),
                     MenuItem("~C~heck host key...", CM_CHECK_KEY), Separator(), MenuItem("~L~ist", CM_SERVERS),
                     MenuItem("~R~eload", CM_RELOAD), Separator(), MenuItem("E~x~it", Command.QUIT, "Alt+X")),
@@ -151,7 +158,7 @@ class TurbopsApp(DesktopApp):
     @work(group="command")
     async def run_command(self, command: int) -> None:
         if command == Command.QUIT:
-            self.exit()
+            await self.quit()
         elif command == CM_SERVERS:
             self.open_servers()
         elif command == CM_RELOAD:
@@ -169,7 +176,7 @@ class TurbopsApp(DesktopApp):
             await self.run_dialog(information("About", f"Turbops {__version__}\nInventory: {self.home.inventory}"))
         elif command == CM_ADD:
             await self.edit_server(None)
-        elif command in (CM_EDIT, CM_REMOVE, CM_CHECK_KEY):
+        elif command in (CM_EDIT, CM_REMOVE, CM_CHECK_KEY, CM_CONNECT):
             host = self.servers.selected() if self.servers is not None and self.servers.is_attached else None
             if host is None:
                 self.hint("Select a server in the list first.")
@@ -177,8 +184,20 @@ class TurbopsApp(DesktopApp):
                 await self.edit_server(host)
             elif command == CM_CHECK_KEY:
                 await trust.check(self, host)
+            elif command == CM_CONNECT:
+                await console.connect(self, host)
             else:
                 await self.remove_server(host)
+
+    async def quit(self) -> None:
+        """Exit, closing every console first; with consoles still open, after a question."""
+        open_ = [w for w in console.consoles(self) if w.open]
+        if open_:
+            question = f"{len(open_)} console(s) still open. Close them and exit?"
+            if await self.run_dialog(confirm("Exit", question)) != Command.YES:
+                return
+        await console.close_all(self)
+        self.exit()
 
     # ------------------------------------------------------------ servers
     def usable(self) -> bool:

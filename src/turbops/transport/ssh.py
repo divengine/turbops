@@ -1,16 +1,25 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""SSH through AsyncSSH: the key a server shows, without logging in (docs/hostkeys.md)."""
+"""SSH through AsyncSSH: the key a server shows, without logging in (docs/hostkeys.md), and a shell on a server
+as a channel for TurboFrame's console (docs/console.md)."""
 from __future__ import annotations
 
 import asyncio
 import warnings
+from collections import deque
 from collections.abc import Sequence
+from pathlib import Path
 
 with warnings.catch_warnings():  # cryptography warns about DSA when AsyncSSH loads; Turbops never offers DSA
     warnings.filterwarnings("ignore", message="DSA is deprecated")
     import asyncssh
 
+from asyncssh.public_key import decode_ssh_public_key
+from turboframe.console.channel import CLOSE_GRACE, MAX_AHEAD, MAX_PENDING, MAX_READ, ChannelFull
+
 LOGIN_TIMEOUT = 15
+AGENT_TIMEOUT = 10
+KEEPALIVE = 30  # seconds between keepalives; three unanswered end the connection
+TERM = "xterm-256color"
 
 # A key type in known_hosts, and the host key algorithms that use it, strongest first.
 _ALGORITHMS = {"ssh-rsa": ("rsa-sha2-512", "rsa-sha2-256", "ssh-rsa")}
@@ -18,6 +27,17 @@ _ALGORITHMS = {"ssh-rsa": ("rsa-sha2-512", "rsa-sha2-256", "ssh-rsa")}
 
 class NotReached(Exception):
     """The server's key could not be had. The text is fixed, never the library's or the server's."""
+
+
+class NotConnected(Exception):
+    """No shell was opened. The text is fixed, never the library's or the server's."""
+
+
+class NeedsPassphrase(NotConnected):
+    """The key file is encrypted: ask for its passphrase."""
+
+    def __init__(self) -> None:
+        super().__init__("The key file needs its passphrase.")
 
 
 class _Recorder(asyncssh.SSHClient):
@@ -64,3 +84,247 @@ async def _look(address: str, port: int, algs: list[str], timeout: float) -> byt
     if seen.shown is None:
         raise NotReached("The server showed no key.")
     return seen.shown.public_data
+
+
+# ---------------------------------------------------------------------------------------------- credentials
+def _needs_passphrase(error: Exception) -> bool:
+    return isinstance(error, asyncssh.KeyImportError) and "passphrase" in str(error).lower()
+
+
+def load_key(path: str | Path, passphrase: str | None = None) -> asyncssh.SSHKey:
+    """The private key in ``path``. Raises ``NeedsPassphrase`` when it is encrypted and no passphrase was
+    given, ``NotConnected`` with a fixed text when it cannot be read or the passphrase is wrong. The passphrase is
+    only passed on: nothing keeps it."""
+    try:
+        return asyncssh.read_private_key(Path(path).expanduser(), passphrase)
+    except FileNotFoundError:
+        raise NotConnected("The key file does not exist.") from None
+    except OSError as e:
+        raise NotConnected(f"The key file cannot be read ({type(e).__name__}).") from None
+    except (asyncssh.KeyImportError, asyncssh.KeyEncryptionError) as e:
+        if passphrase is None and _needs_passphrase(e):
+            raise NeedsPassphrase() from None
+        if passphrase is not None and isinstance(e, asyncssh.KeyEncryptionError):
+            raise NotConnected("The passphrase is not the key's.") from None
+        raise NotConnected("The key file is not a private key Turbops can read.") from None
+
+
+async def agent_keys(fingerprint: str = "", timeout: float = AGENT_TIMEOUT) -> tuple[object, list]:
+    """The SSH agent and its keys (only the one with ``fingerprint``, when given), each step within
+    ``timeout`` seconds. The agent must stay open while they are used, and be closed after: ``agent.close()``.
+    When this fails, times out or is cancelled, the agent is already closed."""
+    try:
+        agent = await asyncio.wait_for(asyncssh.connect_agent(), timeout)
+    except (asyncio.TimeoutError, TimeoutError):
+        raise NotConnected("The SSH agent did not answer.") from None
+    except (OSError, asyncssh.Error):
+        agent = None
+    if agent is None:
+        raise NotConnected("No SSH agent is running, or Turbops cannot reach it.")
+    try:
+        keys = list(await asyncio.wait_for(agent.get_keys(), timeout))
+    except (asyncio.TimeoutError, TimeoutError, OSError, asyncssh.Error):
+        agent.close()
+        raise NotConnected("The SSH agent did not answer.") from None
+    except BaseException:  # cancelled: the agent is let go all the same
+        agent.close()
+        raise
+    if fingerprint:
+        keys = [k for k in keys if k.get_fingerprint("sha256") == fingerprint]
+    if not keys:
+        agent.close()
+        raise NotConnected("The SSH agent does not hold the key chosen for this server." if fingerprint else
+                           "The SSH agent holds no keys. Add one with ssh-add.")
+    return agent, keys
+
+
+# ---------------------------------------------------------------------------------------------- the shell
+async def open_shell(address: str, port: int, user: str, host_key: bytes, keys: Sequence, cols: int, rows: int,
+                     timeout: float = LOGIN_TIMEOUT) -> SshChannel:
+    """A shell on ``address``:``port`` as ``user``, logging in with ``keys`` only.
+
+    The server must show ``host_key``, the key checked against known_hosts just before (docs/hostkeys.md): any
+    other key ends the connection before logging in. Nothing of the user's SSH setup is read: no
+    ``~/.ssh/config``, no default key files, no known_hosts of its own, no password, no agent forwarding."""
+    try:
+        trusted = decode_ssh_public_key(host_key)
+    except (asyncssh.KeyImportError, ValueError):
+        raise NotConnected("The checked host key cannot be used.") from None
+    if not keys:
+        raise NotConnected("There is no key to log in with.")
+    channel = SshChannel()
+    connection = None
+    try:
+        connection = await asyncssh.connect(
+            address, port, username=user, known_hosts=([trusted], [], []), config=None, agent_path=None,
+            agent_forwarding=False, client_keys=list(keys), passphrase=None, ignore_encrypted=True,
+            preferred_auth="publickey", password=None, login_timeout=timeout, connect_timeout=timeout,
+            keepalive_interval=KEEPALIVE, keepalive_count_max=3)
+        await asyncio.wait_for(  # after the login: the shell and its terminal, in bounded time too
+            connection.create_session(lambda: channel.session, request_pty="force", term_type=TERM,
+                                      term_size=(cols, rows), encoding=None, window=MAX_AHEAD), timeout)
+    except asyncssh.HostKeyNotVerifiable:
+        _drop(connection)
+        raise NotConnected("The server showed another host key than the one just checked. Not connected.") from None
+    except asyncssh.PermissionDenied:
+        _drop(connection)
+        raise NotConnected(f"The server refused the key for {user}.") from None
+    except asyncssh.ChannelOpenError:
+        _drop(connection)
+        raise NotConnected("The server refused to open a shell.") from None
+    except (asyncio.TimeoutError, TimeoutError):
+        _drop(connection)
+        raise NotConnected(f"No answer within {timeout:g} seconds.") from None
+    except (OSError, asyncssh.Error) as e:
+        _drop(connection)
+        raise NotConnected(f"The connection failed ({type(e).__name__}).") from None
+    except BaseException:
+        _drop(connection)
+        raise
+    channel.connection = connection
+    return channel
+
+
+def _drop(connection) -> None:
+    if connection is not None:
+        connection.abort()
+
+
+class _Session(asyncssh.SSHClientSession):
+    """AsyncSSH's side of an ``SshChannel``: what the server sends, kept until the console reads it."""
+
+    def __init__(self, owner: SshChannel) -> None:
+        self.owner = owner
+
+    def connection_made(self, chan) -> None:
+        self.owner.chan = chan
+
+    def data_received(self, data, datatype) -> None:
+        self.owner._arrived(data)
+
+    def eof_received(self) -> bool:
+        self.owner._end(None)
+        return False
+
+    def exit_status_received(self, status: int) -> None:
+        self.owner.status = status
+
+    def connection_lost(self, exc) -> None:
+        self.owner._end("The connection was lost." if exc is not None else None)
+
+
+class SshChannel:
+    """A shell on a server, as a channel of TurboFrame's console (``turboframe.console.channel``).
+
+    - ``read()`` returns at most ``MAX_READ`` bytes, ``b""`` once the output ended.
+    - Backpressure: past ``MAX_AHEAD`` bytes the console has not read, the channel stops reading, and the SSH
+      window (also ``MAX_AHEAD``) makes the server wait.
+    - ``write()`` never waits and raises ``ChannelFull`` past ``MAX_PENDING`` bytes not sent yet.
+    - A lost connection ends the output with ``failure`` set to a fixed text; ``read()`` does not raise.
+    - ``close()`` closes the session and the connection within ``CLOSE_GRACE`` seconds, then drops them;
+      it never raises and calling it again waits for the same close."""
+
+    def __init__(self) -> None:
+        self.session = _Session(self)
+        self.chan = None
+        self.connection = None
+        self.status: int | None = None
+        self.failure: str | None = None
+        self._output: deque[bytes] = deque()
+        self._ahead = 0
+        self._paused = False
+        self._ended = False
+        self._closed = False
+        self._closing: asyncio.Future | None = None
+        self._readable = asyncio.Event()
+
+    # ------------------------------------------------------------------ AsyncSSH's side
+    def _arrived(self, data: bytes) -> None:
+        if self._ended or self._closed or not data:
+            return
+        self._output.append(bytes(data))
+        self._ahead += len(data)
+        if self._ahead >= MAX_AHEAD and not self._paused and self.chan is not None:
+            self._paused = True
+            self.chan.pause_reading()
+        self._readable.set()
+
+    def _end(self, failure: str | None) -> None:
+        if not self._ended:
+            self._ended = True
+            if failure and not self._closed:
+                self.failure = failure
+        self._readable.set()
+
+    # ------------------------------------------------------------------ the console's side
+    async def read(self) -> bytes:
+        while True:
+            if self._closed:
+                return b""
+            if self._output:
+                chunk = self._output.popleft()
+                if len(chunk) > MAX_READ:
+                    self._output.appendleft(chunk[MAX_READ:])
+                    chunk = chunk[:MAX_READ]
+                self._ahead -= len(chunk)
+                if self._paused and self._ahead < MAX_AHEAD and self.chan is not None:
+                    self._paused = False
+                    self.chan.resume_reading()
+                return chunk
+            if self._ended:
+                return b""
+            self._readable.clear()
+            await self._readable.wait()  # a cancelled wait takes nothing
+
+    def write(self, data: bytes) -> None:
+        if not isinstance(data, (bytes, bytearray)):
+            raise TypeError("data must be bytes")
+        if not data or self._ended or self._closed or self.chan is None or self.chan.is_closing():
+            return
+        pending = self.chan.get_write_buffer_size() + len(data)
+        if pending > MAX_PENDING:
+            raise ChannelFull(f"{pending} bytes would be pending, more than {MAX_PENDING}")
+        self.chan.write(bytes(data))
+
+    def resize(self, cols: int, rows: int) -> None:
+        if cols < 1 or rows < 1:
+            raise ValueError(f"not a size: {cols}x{rows}")
+        if self._ended or self._closed or self.chan is None or self.chan.is_closing():
+            return
+        try:
+            self.chan.change_terminal_size(cols, rows)
+        except (OSError, asyncssh.Error):
+            pass
+
+    async def close(self) -> None:
+        self._closed = True
+        self._readable.set()
+        if self._closing is None:
+            self._closing = asyncio.ensure_future(self._close())
+        try:
+            await asyncio.shield(self._closing)
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # close never raises
+            pass
+
+    async def _close(self) -> None:
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + CLOSE_GRACE
+        try:
+            if self.chan is not None:
+                self.chan.close()
+                await asyncio.wait_for(self.chan.wait_closed(), max(0.0, deadline - loop.time()))
+            if self.connection is not None:
+                self.connection.close()
+                await asyncio.wait_for(self.connection.wait_closed(), max(0.0, deadline - loop.time()))
+        except (asyncio.TimeoutError, TimeoutError, OSError, asyncssh.Error):
+            if self.connection is not None:
+                self.connection.abort()
+        self._output.clear()
+        self._ahead = 0
+
+    @property
+    def exit_status(self) -> int | None:
+        """The shell's exit status, when the server sent one."""
+        return self.status
