@@ -12,7 +12,8 @@ pip install "turbops @ git+https://github.com/divengine/turbops"
 turbops
 ```
 
-`turbops --home FOLDER` uses another folder; `turbops --version` says which version is installed.
+`turbops --home FOLDER` uses another folder; `turbops --version` says which version is installed; `turbops
+--check` checks that the desktop, SSH and the console load, and exits. The executables: [install.md](install.md).
 
 ## Its folder
 

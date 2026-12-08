@@ -41,3 +41,11 @@ def test_a_folder_that_cannot_be_made_is_reported(tmp_path, monkeypatch, capsys)
         cli.main(["--home", str(tmp_path / "file" / "t")])
     assert stop.value.code == 1
     assert "cannot prepare" in capsys.readouterr().err
+
+
+def test_check_loads_everything_and_touches_no_folder(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("TURBOPS_HOME", str(tmp_path / "t"))
+    monkeypatch.setattr(cli, "start", lambda where: pytest.fail("must not open"))
+    assert cli.main(["--check"]) == 0
+    assert ": ok (" in capsys.readouterr().out
+    assert not (tmp_path / "t").exists()

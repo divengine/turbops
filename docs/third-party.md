@@ -9,6 +9,13 @@ frozen binary"; the executables (roadmap step S5) carry those texts. AsyncSSH (`
 of the package too, used only outside the core, with its `bcrypt` extra (since S4) to read key files locked
 with a passphrase.
 
+**The executables** (S5, [install.md](install.md)) carry a `licenses` folder made by `packaging/licenses.py`
+at build time: every package inside with its own license files, Python's license, PyInstaller's (its
+bootloader is in the executable, under GPL-2.0 with the bootloader exception), and the parts listed in the
+SBOMs of pyavt (24 Rust parts) and cryptography (41, OpenSSL among them) with the standard texts of their
+licenses. bcrypt has Rust parts too but its wheel carries no list of them; they are named here from its
+source when issue 13 is closed. This is a reading of the licenses, not legal advice.
+
 | Package | Version | License | Where it is used |
 |---|---|---|---|
 | TurboFrame | 0.4.0 (package), 0.2.1 (demo) | GPL-3.0-or-later | windows, console |
