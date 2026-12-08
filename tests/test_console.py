@@ -175,23 +175,26 @@ def test_a_locked_key_file_asks_its_passphrase_again_when_wrong(world):
         await settle(pilot)
         second = dialogs(app, PassphraseDialog)
         assert len(second) == 1 and second[0] is not first[0] and "not the key's" in second[0].text
-        assert first[0].value == ""  # not kept
+        assert first[0].value == "" and first[0].answer.data == ""  # not kept, the line emptied
         second[0].answer.data = "right"
         second[0].answer.focus()
         await pilot.press("enter")
         await settle(pilot)
         (_, port, user, _, keys, _), = world["opened"]
         assert (port, user) == (2222, "admin") and keys[0].public_data == USER_KEY.public_data
-        assert second[0].value == "" and len(console.consoles(app)) == 1
+        assert second[0].value == "" and second[0].answer.data == "" and len(console.consoles(app)) == 1
     run(world, check)
 
 
 def test_cancelling_the_passphrase_connects_nothing(world):
     async def check(app, pilot):
         await connect(app, pilot, "db1")
+        dialog, = dialogs(app, PassphraseDialog)
+        dialog.answer.data = "typed"
         await pilot.press("escape")
         await settle(pilot)
         assert not world["opened"] and not console.consoles(app)
+        assert dialog.answer.data == "" and dialog.value == ""
     run(world, check)
 
 
@@ -221,4 +224,15 @@ def test_an_ended_console_does_not_hold_up_exit(world):
         app.run_command(Command.QUIT)
         await settle(pilot)
         assert not app.is_running or not app.dialog_open()
+    run(world, check)
+
+
+def test_a_window_that_cannot_be_placed_closes_the_shell(world, monkeypatch):
+    async def check(app, pilot):
+        def broken(window):
+            raise RuntimeError("no room")
+        monkeypatch.setattr(app, "insert_window", broken)
+        await connect(app, pilot, "web1")
+        assert world["opened"] and world["channels"][0].closed and not console.consoles(app)
+        assert app.is_running and "could not be opened" in str(dialogs(app)[0].query_one("Static").render())
     run(world, check)

@@ -51,10 +51,12 @@ class PassphraseDialog(TVDialog):
         super().on_mount()
         self.call_after_refresh(self.answer.focus)
 
-    def valid(self, command: Command) -> bool:
+    def end_modal(self, command: Command) -> None:
+        """OK takes the passphrase; OK or not, the line is emptied before the dialog closes."""
         if command == Command.OK:
             self.value = self.answer.data
-        return True
+        self.answer.data = ""
+        super().end_modal(command)
 
 
 class ServerConsole(ConsoleWindow):
@@ -157,10 +159,19 @@ async def connect(app, host: Host) -> ServerConsole | None:
         await app.run_dialog(information("Not connected", f"{host.id}: {host.user}@{host.address}:{host.port}\n"
                                                           f"{problem}"))
         return None
-    window = ServerConsole(host, channel, number=app.free_number())
-    app.insert_window(window)
-    app.raise_window(window)
-    app.call_after_refresh(window.view.focus)
+    try:
+        window = ServerConsole(host, channel, number=app.free_number())
+        app.insert_window(window)
+        app.raise_window(window)
+        app.call_after_refresh(window.view.focus)
+    except Exception as e:  # no window to close it: the shell is closed here, and the desktop goes on
+        await channel.close()
+        await app.run_dialog(information("Not opened", f"{host.id}: the console window could not be opened "
+                                                       f"({type(e).__name__}). The session was closed."))
+        return None
+    except BaseException:  # cancelled: closed all the same
+        await channel.close()
+        raise
     return window
 
 

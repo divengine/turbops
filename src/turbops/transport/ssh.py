@@ -17,6 +17,7 @@ from asyncssh.public_key import decode_ssh_public_key
 from turboframe.console.channel import CLOSE_GRACE, MAX_AHEAD, MAX_PENDING, MAX_READ, ChannelFull
 
 LOGIN_TIMEOUT = 15
+AGENT_TIMEOUT = 10
 KEEPALIVE = 30  # seconds between keepalives; three unanswered end the connection
 TERM = "xterm-256color"
 
@@ -108,20 +109,26 @@ def load_key(path: str | Path, passphrase: str | None = None) -> asyncssh.SSHKey
         raise NotConnected("The key file is not a private key Turbops can read.") from None
 
 
-async def agent_keys(fingerprint: str = "") -> tuple[object, list]:
-    """The SSH agent and its keys (only the one with ``fingerprint``, when given). The agent must stay open
-    while they are used, and be closed after: ``agent.close()``."""
+async def agent_keys(fingerprint: str = "", timeout: float = AGENT_TIMEOUT) -> tuple[object, list]:
+    """The SSH agent and its keys (only the one with ``fingerprint``, when given), each step within
+    ``timeout`` seconds. The agent must stay open while they are used, and be closed after: ``agent.close()``.
+    When this fails, times out or is cancelled, the agent is already closed."""
     try:
-        agent = await asyncssh.connect_agent()
+        agent = await asyncio.wait_for(asyncssh.connect_agent(), timeout)
+    except (asyncio.TimeoutError, TimeoutError):
+        raise NotConnected("The SSH agent did not answer.") from None
     except (OSError, asyncssh.Error):
         agent = None
     if agent is None:
         raise NotConnected("No SSH agent is running, or Turbops cannot reach it.")
     try:
-        keys = list(await agent.get_keys())
-    except (OSError, asyncssh.Error):
+        keys = list(await asyncio.wait_for(agent.get_keys(), timeout))
+    except (asyncio.TimeoutError, TimeoutError, OSError, asyncssh.Error):
         agent.close()
         raise NotConnected("The SSH agent did not answer.") from None
+    except BaseException:  # cancelled: the agent is let go all the same
+        agent.close()
+        raise
     if fingerprint:
         keys = [k for k in keys if k.get_fingerprint("sha256") == fingerprint]
     if not keys:
@@ -153,8 +160,9 @@ async def open_shell(address: str, port: int, user: str, host_key: bytes, keys: 
             agent_forwarding=False, client_keys=list(keys), passphrase=None, ignore_encrypted=True,
             preferred_auth="publickey", password=None, login_timeout=timeout, connect_timeout=timeout,
             keepalive_interval=KEEPALIVE, keepalive_count_max=3)
-        await connection.create_session(lambda: channel.session, request_pty="force", term_type=TERM,
-                                        term_size=(cols, rows), encoding=None, window=MAX_AHEAD)
+        await asyncio.wait_for(  # after the login: the shell and its terminal, in bounded time too
+            connection.create_session(lambda: channel.session, request_pty="force", term_type=TERM,
+                                      term_size=(cols, rows), encoding=None, window=MAX_AHEAD), timeout)
     except asyncssh.HostKeyNotVerifiable:
         _drop(connection)
         raise NotConnected("The server showed another host key than the one just checked. Not connected.") from None

@@ -11,10 +11,13 @@ Select it in the server list and press Enter (or Servers > Connect). In this ord
    file, as Servers > Check host key does ([hostkeys.md](hostkeys.md)). An unknown key is trusted only if you
    type `yes`; a changed, revoked or conflicting key stops here.
 2. **Credential.** `agent:` uses the keys of the running SSH agent (with a fingerprint, only that key). `file:`
-   reads the key file; if it is locked, its passphrase is asked, hidden, used to read the key and not kept.
+   reads the key file; if it is locked, its passphrase is asked, hidden, used to read the key and not kept
+   (the line is emptied whether you accept or cancel). The agent has 10 seconds to answer, and is let go if it
+   does not or you cancel.
    A wrong passphrase is asked again, three times at most.
 3. **Login.** The connection accepts only the key checked in step 1: if the server shows another one meanwhile,
-   it ends before logging in. Only the keys of step 2 are tried. Nothing else of your SSH setup is read: no
+   it ends before logging in. Logging in and opening the shell with its terminal each have a 15-second limit.
+   Only the keys of step 2 are tried. Nothing else of your SSH setup is read: no
    `~/.ssh/config`, no default key files, no password, no agent forwarding. The agent is let go once logged in.
 4. **Window.** The window opens only once the shell is open, so a refusal is said in a dialog and leaves no
    empty window. The terminal is `xterm-256color` at the window's size, with 5000 lines of history.

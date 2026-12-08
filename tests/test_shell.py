@@ -228,3 +228,45 @@ def test_agent_keys_filtered_by_fingerprint(monkeypatch):
     with pytest.raises(ssh.NotConnected, match="does not hold"):
         asyncio.run(ssh.agent_keys("SHA256:" + "A" * 43))
     assert agent.closed
+
+
+def test_a_session_that_never_opens_times_out(monkeypatch):
+    async def never(self, *args, **kwargs):
+        await asyncio.Event().wait()
+    monkeypatch.setattr(asyncssh.SSHClientConnection, "create_session", never)
+
+    async def check(port):
+        with pytest.raises(ssh.NotConnected, match="No answer within 1 seconds"):
+            await ssh.open_shell("127.0.0.1", port, "ops", HOST.public_data, [USER_KEY], 80, 24, timeout=1)
+    serve(check)
+
+
+class SlowAgent:
+    closed = False
+
+    async def get_keys(self):
+        await asyncio.Event().wait()
+
+    def close(self):
+        self.closed = True
+
+
+def test_the_agent_is_closed_when_it_times_out_or_is_cancelled(monkeypatch):
+    agents = []
+
+    async def connect():
+        agents.append(SlowAgent())
+        return agents[-1]
+    monkeypatch.setattr(asyncssh, "connect_agent", connect)
+
+    async def go():
+        with pytest.raises(ssh.NotConnected, match="did not answer"):
+            await ssh.agent_keys(timeout=0.1)
+        assert agents[0].closed
+        task = asyncio.ensure_future(ssh.agent_keys(timeout=30))
+        await asyncio.sleep(0.05)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert agents[1].closed
+    asyncio.run(go())
