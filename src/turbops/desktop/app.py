@@ -12,12 +12,14 @@ from textual_vision.menus import Menu, MenuItem, Separator, SubMenu
 from textual_vision.status_line import StatusDef, StatusItem
 from turboframe.ui.app import DesktopApp
 from turboframe.ui.desktop import check_commands
-from turboframe.ui.dialogs import information
+from turboframe.ui.dialogs import confirm, information
 from turboframe.ui.windows import TVWindow
 
 from turbops import __version__
+from turbops.core.editing import change, put_host, remove_host
 from turbops.core.home import Home
 from turbops.core.inventory import Host, Inventory, InventoryError, load
+from turbops.desktop.servers import Entry, ServerDialog, fields
 
 CM_SERVERS = Command.USER + 1
 CM_RELOAD = Command.USER + 2
@@ -26,15 +28,18 @@ CM_NEXT = Command.USER + 4
 CM_CLOSE = Command.USER + 5
 CM_KEYS = Command.USER + 6
 CM_ABOUT = Command.USER + 7
-COMMANDS = (CM_SERVERS, CM_RELOAD, CM_TILE, CM_NEXT, CM_CLOSE, CM_KEYS, CM_ABOUT)
+CM_ADD = Command.USER + 8
+CM_EDIT = Command.USER + 9
+CM_REMOVE = Command.USER + 10
+COMMANDS = (CM_SERVERS, CM_RELOAD, CM_TILE, CM_NEXT, CM_CLOSE, CM_KEYS, CM_ABOUT, CM_ADD, CM_EDIT, CM_REMOVE)
 check_commands(COMMANDS)
 
 KEYS = """F10 opens the menu. Alt+number brings that window up; F6 the next one.
 
-In the server list, Enter shows the selected server.
+In the server list: Insert adds a server, Enter edits the selected one, Delete removes it.
 Servers are kept in the inventory file shown in the list's title."""
 
-EMPTY = "No servers yet. Add them to the inventory file, then Servers > Reload."
+EMPTY = "No servers yet. Insert, or Servers > Add, adds one."
 
 
 def describe(host: Host) -> str:
@@ -43,24 +48,23 @@ def describe(host: Host) -> str:
     return f"{host.id:<20} {where:<36} {host.description}".rstrip()
 
 
-def details(host: Host) -> str:
-    lines = [f"Address: {host.address}", f"Port: {host.port}", f"User: {host.user}",
-             f"Credential: {host.credential}"]
-    if host.jump:
-        lines.append(f"Through: {host.jump}")
-    if host.groups:
-        lines.append(f"Groups: {', '.join(host.groups)}")
-    if host.description:
-        lines.append(host.description)
-    return "\n".join(lines)
+class ServerList(ListBox):
+    """The list's own keys, plus Insert (add) and Delete (remove)."""
+
+    def tv_handle_key(self, event) -> bool:
+        command = {"insert": CM_ADD, "delete": CM_REMOVE}.get(event.key)
+        if command:
+            self.app.run_command(command)
+            return True
+        return super().tv_handle_key(event)
 
 
 class ServersWindow(TVWindow):
-    """The servers of the inventory, one a line. Enter on one shows it."""
+    """The servers of the inventory, one a line. Insert adds, Enter edits, Delete removes."""
 
     def __init__(self, **kwargs) -> None:
         super().__init__("Servers", **kwargs)
-        self.list = ListBox([])
+        self.list = ServerList([])
         self.hosts: list[Host] = []
 
     def compose_content(self) -> ComposeResult:
@@ -80,8 +84,7 @@ class ServersWindow(TVWindow):
 
     def on_list_viewer_item_selected(self, message: ListViewer.ItemSelected) -> None:
         message.stop()
-        if 0 <= message.index < len(self.hosts):
-            self.app.show_host(self.hosts[message.index])
+        self.app.run_command(CM_EDIT)
 
 
 class TurbopsApp(DesktopApp):
@@ -97,8 +100,9 @@ class TurbopsApp(DesktopApp):
 
     def init_menu_bar(self) -> Menu:
         return Menu([
-            SubMenu("~S~ervers", MenuItem("~L~ist", CM_SERVERS), MenuItem("~R~eload", CM_RELOAD),
-                    Separator(), MenuItem("E~x~it", Command.QUIT, "Alt+X")),
+            SubMenu("~S~ervers", MenuItem("~A~dd...", CM_ADD, "Ins"), MenuItem("~E~dit...", CM_EDIT, "Enter"),
+                    MenuItem("Re~m~ove", CM_REMOVE, "Del"), Separator(), MenuItem("~L~ist", CM_SERVERS),
+                    MenuItem("~R~eload", CM_RELOAD), Separator(), MenuItem("E~x~it", Command.QUIT, "Alt+X")),
             SubMenu("~W~indow", MenuItem("~T~ile", CM_TILE), MenuItem("~N~ext", CM_NEXT, "F6"),
                     MenuItem("~C~lose", CM_CLOSE)),
             SubMenu("~H~elp", MenuItem("~K~eys", CM_KEYS), MenuItem("~A~bout", CM_ABOUT)),
@@ -158,7 +162,64 @@ class TurbopsApp(DesktopApp):
             await self.run_dialog(information("Keys", KEYS))
         elif command == CM_ABOUT:
             await self.run_dialog(information("About", f"Turbops {__version__}\nInventory: {self.home.inventory}"))
+        elif command == CM_ADD:
+            await self.edit_server(None)
+        elif command in (CM_EDIT, CM_REMOVE):
+            host = self.servers.selected() if self.servers is not None and self.servers.is_attached else None
+            if host is None:
+                self.hint("Select a server in the list first.")
+            elif command == CM_EDIT:
+                await self.edit_server(host)
+            else:
+                await self.remove_server(host)
 
-    @work(group="command")
-    async def show_host(self, host: Host) -> None:
-        await self.run_dialog(information(host.id, details(host)))
+    # ------------------------------------------------------------ servers
+    def usable(self) -> bool:
+        if self.inventory is None:
+            self.hint("Fix the inventory file first, then Servers > Reload.")
+        return self.inventory is not None
+
+    async def edit_server(self, host: Host | None) -> None:
+        """The server dialog until it is saved or cancelled. A problem keeps the dialog open with what was typed."""
+        if not self.usable():
+            return
+        entry, problem = (Entry.of(host) if host else Entry()), ""
+        title = f"Edit server: {host.id}" if host else "Add a server"
+        while True:
+            dialog = ServerDialog(title, entry, problem)
+            if await self.run_dialog(dialog) != Command.OK:
+                return
+            entry = dialog.entry
+            try:
+                values = fields(entry, host)
+                old = host.id if host else None
+                self.saved(change(self.home.inventory, self.inventory.digest,
+                                  lambda doc: put_host(doc, old, entry.name, values)), entry.name)
+                return
+            except ValueError as e:  # the dialog's own checks: fixed texts
+                problem = str(e)
+            except InventoryError as e:  # safe: places and setting names, never values
+                problem = "; ".join(f"{p.where}: {p.what}" for p in e.problems)[:300]
+            except OSError as e:
+                problem = f"Cannot save the inventory ({type(e).__name__})."
+
+    async def remove_server(self, host: Host) -> None:
+        if not self.usable():
+            return
+        if await self.run_dialog(confirm("Remove", f"Remove the server {host.id}?")) != Command.YES:
+            return
+        try:
+            self.saved(change(self.home.inventory, self.inventory.digest, lambda doc: remove_host(doc, host.id)), None)
+        except InventoryError as e:
+            await self.run_dialog(information("Not removed", str(e)[:400]))
+        except OSError as e:
+            await self.run_dialog(information("Not removed", f"Cannot save the inventory ({type(e).__name__})."))
+
+    def saved(self, inventory: Inventory, selected: str | None) -> None:
+        self.inventory, self.problem = inventory, None
+        servers = self.open_servers()
+        servers.show(inventory, None)
+        if selected is not None:
+            index = next((n for n, h in enumerate(servers.hosts) if h.id == selected), 0)
+            servers.list.focus_item(index)
+        self.hint("Saved.")

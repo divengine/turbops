@@ -125,3 +125,19 @@ messages. So do not put secrets in this file.
 
 The inventory, once loaded, cannot be changed: its tables are read-only copies.
 Its SHA-256 is that of the bytes that were read, so a record can say which file was used.
+
+## Saved by Turbops
+
+The desktop's server dialog adds, edits and removes hosts (roadmap step S2). It changes only the file it read:
+
+- **Checked whole before it is written.** The result must pass every rule above; if not, nothing is written and
+  the dialog says what is wrong, by place and setting.
+- **Never over a change made meanwhile.** If the file changed since Turbops read it, nothing is written: reload
+  and try again.
+- **Written at once.** A new file next to it replaces it; the previous one is kept as `hosts.toml.bak`.
+- **Comments are not kept.** The file is written in one plain layout: the version, then profiles, groups and
+  hosts. Values, groups, profiles, jump hosts and the order of hosts are kept.
+- **Inherited values stay inherited.** A user, port or credential a host takes from its profile or the built-in
+  value is not written on the host unless you change it in the dialog.
+- The dialog edits name, address, port, user, authentication (the SSH agent, or a key file's path) and
+  description. Groups, profiles and jump hosts are edited in the file.

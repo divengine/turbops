@@ -87,7 +87,7 @@ def test_a_closed_server_list_opens_again(tmp_path):
     run(prepared(tmp_path, INVENTORY), check)
 
 
-def test_enter_shows_the_selected_server(tmp_path):
+def test_enter_opens_the_selected_server(tmp_path):
     async def check(app, pilot):
         app.servers.list.focus()
         await pilot.press("enter")
