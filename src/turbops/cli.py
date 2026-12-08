@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import sys
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -48,8 +49,11 @@ def check() -> int:
 
     from turboframe.console.avt import AvtEmulator
 
+    import turboframe.console.local  # noqa: F401  (the local console)
     import turbops.desktop.app  # noqa: F401
     import turbops.desktop.console  # noqa: F401
+    if sys.platform == "win32":
+        import winpty  # noqa: F401  (ConPTY, for the local console)
     from turbops.transport import ssh
 
     emulator = AvtEmulator(20, 2)

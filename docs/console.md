@@ -25,6 +25,26 @@ Select it in the server list and press Enter (or Servers > Connect). In this ord
 
 Refused in this delivery, saying why: a server with a jump host (C1) and `keyring:` credentials (C5).
 
+## A local console
+
+Servers > Local console (Alt+L) opens a shell on the machine Turbops runs on, with no SSH: TurboFrame 0.4.0's
+local console (`ConsoleMixin`, `turboframe.console.local`), mixed into the desktop. Turbops adds only the menu
+entry, the key, the title and where the shell starts:
+
+- **The shell**: the user's own, as TurboFrame picks it: `$SHELL` (or `/bin/sh`) on Linux, `%COMSPEC%` (usually
+  `cmd.exe`) on Windows; on a pseudo-terminal on Linux, ConPTY on Windows. It runs as the user who runs
+  Turbops, with Turbops's environment; `TERM` is `xterm-256color`.
+- **Where**: the user's home folder.
+- **The title**: `Local: USER@MACHINE`, so a local console is never mistaken for a server's.
+- **The executable**: PyInstaller points `LD_LIBRARY_PATH` at its unpacked folder on Linux; the shell gets the
+  value it had before (`LD_LIBRARY_PATH_ORIG`), or none, so its programs do not load Turbops's libraries.
+- **History**: TurboFrame's 1000 lines (5000 in a server's console).
+- **Web mode**: not offered (no menu entry, no key, the command does nothing): there it would be a shell on the
+  machine that serves Turbops, for whoever has the browser's session. `CONSOLE_IN_WEB` stays off.
+
+It needs no SSH server, no credential and no inventory entry. Local and server consoles can be open together;
+the keys, windows, resizing and closing below are the same for both, and Exit counts and closes both.
+
 ## In a console
 
 | Key | Does |
