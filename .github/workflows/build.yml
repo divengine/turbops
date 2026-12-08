@@ -14,7 +14,7 @@ on:
       - "src/turbops/cli.py"
 
 concurrency:
-  group: build-${{ github.ref }}-${{ github.event_name }}
+  group: build-${{ github.workflow }}-${{ github.ref }}  # called by release, github.workflow is "release"
   cancel-in-progress: true
 
 permissions:
