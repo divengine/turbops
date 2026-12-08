@@ -3,8 +3,8 @@
 An extensible terminal-based infrastructure operations workspace.
 
 **Status: early development.** `turbops` opens a desktop with the servers of your
-inventory, checks their host keys and opens them in SSH consoles in windows
-([console](docs/console.md)). Executables for Linux and Windows:
+inventory, checks their host keys and opens them in SSH consoles in windows, next to
+local consoles on your own machine ([console](docs/console.md)). Executables for Linux and Windows:
 [install](docs/install.md). The first usable delivery is the first table of the
 [roadmap](docs/roadmap.md).
 

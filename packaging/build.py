@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib.util
 import os
 import platform
 import shutil
@@ -28,6 +29,8 @@ COLLECT = ("turbops", "turboframe", "textual", "textual_vision", "asyncssh", "av
 DATA = ("turboframe", "textual")
 METADATA = ("turbops", "turboframe", "textual", "asyncssh")  # importlib.metadata.version() at run time
 EXCLUDE = ("tkinter", "pytest", "_pytest", "PyInstaller")
+# Native parts imported only when a local console opens: pywinpty (ConPTY) on Windows, collected with its DLLs.
+NATIVE = ("winpty",)
 
 
 def target() -> str:
@@ -54,6 +57,9 @@ def pyinstaller(work: Path) -> Path:
         args += ["--copy-metadata", name]
     for name in EXCLUDE:
         args += ["--exclude-module", name]
+    for name in NATIVE:
+        if importlib.util.find_spec(name) is not None:  # installed only where it is needed
+            args += ["--collect-all", name]
     args.append(str(ROOT / "packaging" / "entry.py"))
     subprocess.run(args, check=True)
     exe = work / "dist" / ("turbops.exe" if os.name == "nt" else "turbops")

@@ -14,12 +14,14 @@ at build time: every package inside with its own license files, Python's license
 bootloader is in the executable, under GPL-2.0 with the bootloader exception), and the parts listed in the
 SBOMs of pyavt (24 Rust parts) and cryptography (41, OpenSSL among them) with the standard texts of their
 licenses. bcrypt has Rust parts too but its wheel carries no list of them; they are named here from its
-source when issue 13 is closed. This is a reading of the licenses, not legal advice.
+source when issue 13 is closed. The Windows executable also carries pywinpty (since C8, the local console)
+with its DLLs; its own license files go in `licenses`, and whether its wheel lists the parts built into it
+is to be checked on the first Windows build. This is a reading of the licenses, not legal advice.
 
 | Package | Version | License | Where it is used |
 |---|---|---|---|
 | TurboFrame | 0.4.0 (package), 0.2.1 (demo) | GPL-3.0-or-later | windows, console |
-| pywinpty | 3.x, Windows only | MIT | TurboFrame's local console; not used by Turbops yet |
+| pywinpty | 3.x, Windows only | MIT | TurboFrame's local console (Servers > Local console) |
 | Textual | 8.2.8 | MIT | windows |
 | textual-vision | 0.0.1 | Apache-2.0 | windows |
 | AsyncSSH | 2.24.2 | EPL-2.0 or GPL-2.0-or-later (we use the GPL) | SSH |

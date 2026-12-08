@@ -176,12 +176,22 @@ async def connect(app, host: Host) -> ServerConsole | None:
 
 
 def consoles(app) -> list[ServerConsole]:
+    """The consoles on servers."""
     return [w for w in app.windows() if isinstance(w, ServerConsole)]
 
 
+def all_consoles(app) -> list[ConsoleWindow]:
+    """Every console window: on servers, and local ones (TurboFrame's, from Servers > Local console)."""
+    return [w for w in app.windows() if isinstance(w, ConsoleWindow)]
+
+
+def running(window: ConsoleWindow) -> bool:
+    return not window.view.ended
+
+
 async def close_all(app) -> None:
-    """End every shell, each within its channel's grace, all at once."""
-    shells = [w.close_shell() for w in consoles(app)]
+    """End every shell, on servers and local, each within its channel's grace, all at once."""
+    shells = [w.close_shell() if isinstance(w, ServerConsole) else w.view.close_session() for w in all_consoles(app)]
     if shells:
         try:
             await asyncio.wait_for(asyncio.gather(*shells, return_exceptions=True), CLOSE_GRACE + 1)

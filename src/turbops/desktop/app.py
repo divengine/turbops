@@ -2,6 +2,12 @@
 """The Turbops desktop: the servers of the inventory in a window (docs/desktop.md)."""
 from __future__ import annotations
 
+import getpass
+import os
+import socket
+import sys
+from pathlib import Path
+
 from textual import work
 from textual.app import ComposeResult
 from textual_vision.constants import Command
@@ -11,6 +17,7 @@ from textual_vision.list_viewer import ListViewer
 from textual_vision.menus import Menu, MenuItem, Separator, SubMenu
 from textual_vision.status_line import StatusDef, StatusItem
 from turboframe.ui.app import DesktopApp
+from turboframe.ui.console import CM_NEW_CONSOLE, ConsoleMixin
 from turboframe.ui.desktop import check_commands
 from turboframe.ui.dialogs import confirm, information
 from turboframe.ui.windows import TVWindow
@@ -41,7 +48,7 @@ check_commands(COMMANDS)
 KEYS = """F10 opens the menu. Alt+number brings that window up; F6 the next one.
 
 In the server list: Enter connects to the selected server in a new console window, Insert adds a server,
-F4 edits the selected one, Delete removes it.
+F4 edits the selected one, Delete removes it. Alt+L opens a local console: a shell on this machine.
 Servers > Check host key asks the selected server for its key and compares it with known_hosts.
 
 In a console every key goes to the server but Ctrl+], which gives the keyboard back to the desktop (F10, Alt+number)
@@ -97,9 +104,10 @@ class ServersWindow(TVWindow):
         self.app.run_command(CM_CONNECT)
 
 
-class TurbopsApp(DesktopApp):
+class TurbopsApp(ConsoleMixin, DesktopApp):
     TITLE = "Turbops"
     colors_store = None  # the theme is not saved yet
+    CONSOLE_IN_WEB = False  # in web mode a local console would be a shell on the host: off (docs/console.md)
 
     def __init__(self, home: Home) -> None:
         self.home = home
@@ -110,7 +118,7 @@ class TurbopsApp(DesktopApp):
 
     def init_menu_bar(self) -> Menu:
         return Menu([
-            SubMenu("~S~ervers", MenuItem("C~o~nnect", CM_CONNECT, "Enter"), Separator(),
+            SubMenu("~S~ervers", MenuItem("C~o~nnect", CM_CONNECT, "Enter"), *self.local_items(), Separator(),
                     MenuItem("~A~dd...", CM_ADD, "Ins"), MenuItem("~E~dit...", CM_EDIT, "F4"),
                     MenuItem("Re~m~ove", CM_REMOVE, "Del"), Separator(),
                     MenuItem("~C~heck host key...", CM_CHECK_KEY), Separator(), MenuItem("~L~ist", CM_SERVERS),
@@ -121,8 +129,33 @@ class TurbopsApp(DesktopApp):
         ])
 
     def init_status_line(self) -> list[StatusDef]:
-        return [StatusDef(0, 0xFFFF, [StatusItem("~F10~ Menu", "f10", Command.MENU),
+        local = [StatusItem("~Alt+L~ Local console", "alt+l", CM_NEW_CONSOLE)] if self.console_offered() else []
+        return [StatusDef(0, 0xFFFF, [StatusItem("~F10~ Menu", "f10", Command.MENU), *local,
                                       StatusItem("~Alt+X~ Exit", "alt+x", Command.QUIT)])]
+
+    # ------------------------------------------------------------ local consoles (TurboFrame's ConsoleMixin)
+    def local_items(self) -> list[MenuItem]:
+        return [MenuItem("Local co~n~sole", CM_NEW_CONSOLE, "Alt+L")] if self.console_offered() else []
+
+    def console_title(self) -> str:
+        """A local console says so, and whose shell on which machine it is."""
+        return f"Local: {getpass.getuser()}@{socket.gethostname()}"
+
+    def console_cwd(self) -> Path | None:
+        return Path.home()
+
+    def console_env(self) -> dict[str, str] | None:
+        """Turbops's own environment, but for what the Linux executable changed for itself: PyInstaller points
+        LD_LIBRARY_PATH at its unpacked folder, so programs in the shell would load Turbops's libraries."""
+        if not getattr(sys, "frozen", False):
+            return None
+        env = dict(os.environ)
+        original = env.pop("LD_LIBRARY_PATH_ORIG", None)
+        if original is None:
+            env.pop("LD_LIBRARY_PATH", None)
+        else:
+            env["LD_LIBRARY_PATH"] = original
+        return env
 
     def on_mount(self) -> None:
         super().on_mount()
@@ -150,7 +183,7 @@ class TurbopsApp(DesktopApp):
             self.servers.show(self.inventory, self.problem)
 
     def on_command_message(self, message: CommandMessage) -> None:
-        if message.command in (*COMMANDS, Command.QUIT):
+        if message.command in (*COMMANDS, CM_NEW_CONSOLE, Command.QUIT):
             message.stop()
             message.prevent_default()
             self.run_command(message.command)
@@ -159,6 +192,8 @@ class TurbopsApp(DesktopApp):
     async def run_command(self, command: int) -> None:
         if command == Command.QUIT:
             await self.quit()
+        elif command == CM_NEW_CONSOLE:
+            await self.open_console()  # nothing where it is not offered (web mode)
         elif command == CM_SERVERS:
             self.open_servers()
         elif command == CM_RELOAD:
@@ -191,7 +226,7 @@ class TurbopsApp(DesktopApp):
 
     async def quit(self) -> None:
         """Exit, closing every console first; with consoles still open, after a question."""
-        open_ = [w for w in console.consoles(self) if w.open]
+        open_ = [w for w in console.all_consoles(self) if console.running(w)]
         if open_:
             question = f"{len(open_)} console(s) still open. Close them and exit?"
             if await self.run_dialog(confirm("Exit", question)) != Command.YES:

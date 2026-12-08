@@ -42,7 +42,7 @@ The rest of 0.1.0, in this order unless the owner changes it.
 | C5 | Credentials from the keyring (optional) | part of A5 |
 | C6 | Saved commands: argument lists with an effect; previewed, confirmed and recorded in a session | A11, B6 |
 | C7 | Audit: all operations, `audit list --json`, retention, leak test | A12 |
-| C8 | Local console, from TurboFrame | B5 |
+| C8 | Local console, from TurboFrame: Servers > Local console, Alt+L ([console.md](console.md)). Done | B5 |
 | C9 | Web mode: SSH and local consoles off unless turned on | B7 |
 | C10 | Speed under load, measured by hand | B8 |
 | C11 | Packaging and wiki for 0.1.0; acceptance by a person on Linux and Windows, native and web; release only when authorized | B9, B10 |

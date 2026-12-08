@@ -35,6 +35,7 @@ and setting, never by value, and no server is shown until it is fixed.
 | Alt+X | Exit |
 | Alt+number, F6 | That window, the next window |
 | Enter, in the server list | Connect to the selected server in a new console window |
+| Alt+L | A local console: a shell on this machine ([console.md](console.md)) |
 | Insert, in the server list | Add a server |
 | F4, in the server list | Edit the selected server |
 | Delete, in the server list | Remove the selected server, after a question |
