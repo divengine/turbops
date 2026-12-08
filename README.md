@@ -2,8 +2,8 @@
 
 An extensible terminal-based infrastructure operations workspace.
 
-**Status: planning.** Nothing here manages a server yet. The study and the
-architecture come first; the code of the first version comes after their review.
+**Status: early development.** Nothing here manages a server yet. The core is
+being built step by step ([roadmap](docs/roadmap.md)).
 
 ## What it will be
 
@@ -18,6 +18,9 @@ It is part of the Divengine family and uses
 
 - [Study](docs/study.md): the tools and libraries compared, and what was measured.
 - [MVP](docs/mvp.md): what the first version does and does not do.
+- [Roadmap](docs/roadmap.md): the steps to 0.1.0.
+- [Inventory](docs/inventory.md): the hosts file.
+- [Audit](docs/audit.md): what is recorded, and what never is.
 - [Architecture](docs/architecture.md): the parts and their contracts.
 - [Security](docs/security.md): threats, defences and limits.
 - [Embedded terminal](docs/terminal.md): what the prototype showed.
