@@ -1,7 +1,7 @@
 # Audit: design
 
-Status: design only. Nothing is recorded yet. A minimal store comes before the
-first operation that changes trust (S3). The full store comes in C7. See the [roadmap](roadmap.md).
+Status: the minimal store is in place (roadmap step S3): the database `turbops.db` in Turbops's folder, its
+`audit` table, and `host.trust`. The full store comes in C7. See the [roadmap](roadmap.md).
 
 ## A record
 
@@ -30,7 +30,7 @@ type. A new code is a change to this document and its tests.
 
 | Code | Details |
 |---|---|
-| `host_key_unknown`, `host_key_changed`, `host_key_revoked`, `host_key_conflict` | `fingerprint` |
+| `host_key_unknown`, `host_key_changed`, `host_key_revoked`, `host_key_conflict`, `host_key_unsupported` | `fingerprint` |
 | `known_hosts_unreadable` | `line` (a number) |
 | `auth_failed` | `method` (`agent`, `file` or `keyring`) |
 | `unreachable`, `timeout` | `seconds` |

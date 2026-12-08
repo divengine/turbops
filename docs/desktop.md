@@ -1,7 +1,7 @@
 # The desktop
 
 `turbops` opens a TurboFrame desktop in the terminal, with the servers of the inventory. You add, edit and
-remove servers there (roadmap step S2). Host keys (S3) and SSH consoles (S4) follow.
+remove servers there (roadmap step S2) and check their host keys (S3). SSH consoles (S4) follow.
 
 ## Run it
 
@@ -35,6 +35,9 @@ and setting, never by value, and no server is shown until it is fixed.
 | Insert, in the server list | Add a server |
 | Enter, in the server list | Edit the selected server |
 | Delete, in the server list | Remove the selected server, after a question |
+
+Servers > Check host key asks the selected server for its key, without logging in, and compares it with
+known_hosts: a new key is trusted only when you type `yes` ([hostkeys.md](hostkeys.md)).
 
 Servers > Reload reads the inventory again after you edit it by hand.
 
