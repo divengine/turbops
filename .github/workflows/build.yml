@@ -1,0 +1,56 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The executables for Linux and Windows (docs/install.md). It never publishes: the archives stay as artifacts
+# of the run, and the release workflow, which the owner starts by hand, attaches them.
+name: build
+
+on:
+  workflow_dispatch:
+  workflow_call:
+  pull_request:
+    paths:
+      - "packaging/**"
+      - ".github/workflows/build.yml"
+      - "pyproject.toml"
+      - "src/turbops/cli.py"
+
+concurrency:
+  group: build-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  executable:
+    name: Executable, ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-latest]  # 22.04: the oldest glibc the Linux executable must run on
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: A fresh environment with Turbops (not editable) and PyInstaller
+        shell: bash
+        run: |
+          python -m venv build-env
+          if [ -d build-env/Scripts ]; then PY=build-env/Scripts/python; else PY=build-env/bin/python; fi
+          echo "PY=$PY" >> "$GITHUB_ENV"
+          $PY -m pip install --upgrade pip
+          $PY -m pip install . "pyinstaller>=6.11,<7"
+      - name: Build, check and pack
+        shell: bash
+        run: $PY packaging/build.py --out out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: executable-${{ matrix.os }}
+          path: |
+            out/*.tar.gz
+            out/*.zip
+            out/*.sha256
+          if-no-files-found: error
+          retention-days: 14

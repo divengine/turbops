@@ -7,6 +7,8 @@ on:
   pull_request:
     paths: [".github/workflows/release.yml"]
 
+# The executables come from the build workflow, run as part of this one.
+
 concurrency:
   group: release
   cancel-in-progress: false
@@ -41,9 +43,12 @@ jobs:
           path: out/*
           if-no-files-found: error
 
+  executables:
+    uses: ./.github/workflows/build.yml
+
   publish:
     if: github.event_name == 'workflow_dispatch'
-    needs: build
+    needs: [build, executables]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -65,4 +70,11 @@ jobs:
         with:
           name: files
           path: out
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: executable-*
+          merge-multiple: true
+          path: out
+      - name: One SHA256SUMS for every file
+        run: (cd out && rm -f -- *.sha256 SHA256SUMS && sha256sum -- * > SHA256SUMS && cat SHA256SUMS)
       - run: gh release create "v$VERSION" out/* --target "$GITHUB_SHA" --title "Turbops $VERSION" --notes-file "releases/$VERSION.md"

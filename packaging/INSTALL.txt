@@ -1,0 +1,44 @@
+Turbops: install and run
+========================
+
+Turbops is a desktop in the terminal for your servers: add them, check their host keys, open SSH consoles
+in windows. This is an early version: use it on test servers first.
+
+Linux (64-bit, glibc 2.35 or later: Ubuntu 22.04, Debian 12, Fedora 36 and later)
+-----
+    tar xzf turbops-*-linux-x86_64.tar.gz
+    cd turbops-*-linux-x86_64
+    ./turbops --check        # says "ok" when everything it needs is there
+    ./turbops                # opens the desktop
+
+To run it from anywhere: copy the file turbops to ~/.local/bin (or another folder in your PATH).
+
+Windows (10 or 11, 64-bit)
+-------
+Unzip turbops-*-windows-x86_64.zip. Open Windows Terminal (PowerShell) in that folder, then:
+    .\turbops.exe --check
+    .\turbops.exe
+The executable is not signed: Windows may warn about it the first time ("More info", "Run anyway").
+Use Windows Terminal: the old console window shows colours and lines poorly.
+
+The first start
+---------------
+Each start unpacks the program to a temporary folder first, which takes a second or two.
+Turbops keeps its files in one folder, created on the first start, readable only by you:
+    Linux:   ~/.config/turbops        Windows: %APPDATA%\turbops
+    (turbops --home FOLDER uses another one)
+There: hosts.toml (your servers), known_hosts (the host keys you trusted in Turbops) and turbops.db (the
+record of those decisions). Turbops reads ~/.ssh/known_hosts but never writes it, and never reads
+~/.ssh/config.
+
+Working with it
+---------------
+F10 opens the menu. In the server list: Insert adds a server, Enter connects, F4 edits, Delete removes.
+The first connection to a server shows its key's fingerprint: compare it, then type yes.
+Logging in: the SSH agent (ssh-agent on Linux; the OpenSSH agent service or Pageant on Windows), or a key
+file, whose passphrase is asked each time and never kept. Passwords are not supported.
+In a console every key goes to the server; Ctrl+] gives the keyboard back to the desktop.
+Window > Tile arranges the consoles. Alt+X exits.
+
+More: https://github.com/divengine/turbops/blob/main/docs/install.md
+Licenses: LICENSE.txt (Turbops, GPL-3.0-or-later) and the folder licenses. Source: SOURCE.txt.
