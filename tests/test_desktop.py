@@ -3,6 +3,7 @@
 import asyncio
 
 from turbops.core.home import Home
+from turbops.desktop import console
 from turbops.desktop.app import CM_RELOAD, CM_SERVERS, EMPTY, ServersWindow, TurbopsApp
 
 INVENTORY = """\
@@ -87,11 +88,18 @@ def test_a_closed_server_list_opens_again(tmp_path):
     run(prepared(tmp_path, INVENTORY), check)
 
 
-def test_enter_opens_the_selected_server(tmp_path):
+def test_enter_connects_to_the_selected_server(tmp_path, monkeypatch):
+    asked = []
+
+    async def connect(app, host):
+        asked.append(host.id)
+    monkeypatch.setattr(console, "connect", connect)
+
     async def check(app, pilot):
         app.servers.list.focus()
         await pilot.press("enter")
-        await pilot.pause()
-        assert app.dialog_open()
+        for _ in range(5):
+            await pilot.pause()
+        assert asked == [app.servers.hosts[0].id]
     run(prepared(tmp_path, INVENTORY), check)
 

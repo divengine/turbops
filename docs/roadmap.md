@@ -19,7 +19,7 @@ Security rules get their tests in the step that adds them ([security.md](securit
 | S1 | TurboFrame 0.4.0, pinned by commit, a dependency of the package. `turbops` opens the desktop. Turbops's folder on each system, a starter inventory, the server list ([desktop.md](desktop.md)) | A1 | B1, part of A2 |
 | S2 | Server dialog: add, edit, remove; address, port, user, authentication (agent or key file). Saved to the inventory whole and at once, with no secret | S1 | new |
 | S3 | Host keys: unknown, changed, revoked, conflicting; explicit trust, recorded in the `audit` table before the key is saved | S1 | A6, the audit part of A2 |
-| S4 | SSH console: the channel follows TurboFrame's contract; agent or key file, a passphrase asked and never kept; a server opens in a console window; several at once; tile, resize, close | S2, S3 | A5, A7, B2, B3, B4 |
+| S4 | SSH console: the channel follows TurboFrame's contract; agent or key file, a passphrase asked and never kept; a server opens in a console window; several at once; tile, resize, close ([console.md](console.md)) | S2, S3 | A5, A7, B2, B3, B4 |
 | S5 | Executables for Linux and Windows with the license texts, a short install guide; published only when the owner authorizes it | S4 | part of B9 |
 | S6 | The owner's manual acceptance on Linux and Windows; the prototype goes after it | S5 | part of B10 |
 

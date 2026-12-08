@@ -1,0 +1,53 @@
+# SSH consoles
+
+Roadmap step S4. A server of the inventory opens in a console window on the desktop: TurboFrame 0.4.0's
+console (its view, window, emulator and session), with the SSH channel and the server management in Turbops.
+
+## Opening a server
+
+Select it in the server list and press Enter (or Servers > Connect). In this order:
+
+1. **Host key.** Turbops asks the server for its key and checks it against `~/.ssh/known_hosts` and its own
+   file, as Servers > Check host key does ([hostkeys.md](hostkeys.md)). An unknown key is trusted only if you
+   type `yes`; a changed, revoked or conflicting key stops here.
+2. **Credential.** `agent:` uses the keys of the running SSH agent (with a fingerprint, only that key). `file:`
+   reads the key file; if it is locked, its passphrase is asked, hidden, used to read the key and not kept.
+   A wrong passphrase is asked again, three times at most.
+3. **Login.** The connection accepts only the key checked in step 1: if the server shows another one meanwhile,
+   it ends before logging in. Only the keys of step 2 are tried. Nothing else of your SSH setup is read: no
+   `~/.ssh/config`, no default key files, no password, no agent forwarding. The agent is let go once logged in.
+4. **Window.** The window opens only once the shell is open, so a refusal is said in a dialog and leaves no
+   empty window. The terminal is `xterm-256color` at the window's size, with 5000 lines of history.
+
+Refused in this delivery, saying why: a server with a jump host (C1) and `keyring:` credentials (C5).
+
+## In a console
+
+| Key | Does |
+|---|---|
+| Any key | Goes to the server |
+| Ctrl+] | Gives the keyboard back to the desktop (F10, Alt+number) until you click the console |
+| Shift+PageUp, Shift+PageDown, the wheel | Scroll the history |
+| Shift+drag | Select; the selection is copied when the button is released |
+
+A paste that would press Enter by itself is confirmed first. Several consoles can be open at once, on the same
+server or on others; Window > Tile arranges them, and each window can be moved and resized; the server is told
+the new size. Window > Close, or the window's close box, ends that session. When the shell ends the window
+stays, saying how it ended (its status, or that the connection was lost), until you close it.
+
+Exit with consoles still open asks first, then closes every session, each within two seconds.
+
+## The channel
+
+`turbops.transport.ssh.SshChannel` follows TurboFrame's channel contract (`turboframe.console.channel`):
+
+- `read()` returns at most 64 KiB, and `b""` once the output ended.
+- Past 1 MiB the console has not read, the channel stops reading; the SSH window is 1 MiB too, so a server
+  that floods the screen waits.
+- `write()` never waits; past 1 MiB not sent yet it raises `ChannelFull` and sends nothing of that call.
+- A lost connection ends the output and sets `failure` to a fixed text; keepalives every 30 seconds notice a
+  dead connection after three missed answers.
+- `close()` closes the session and the connection within two seconds, then drops them; it never raises, and
+  calling it again waits for the same close. `exit_status` is the shell's status when the server sent one.
+
+Errors shown to you are fixed texts, never the library's or the server's words.
