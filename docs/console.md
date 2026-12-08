@@ -20,7 +20,8 @@ Select it in the server list and press Enter (or Servers > Connect). In this ord
    Only the keys of step 2 are tried. Nothing else of your SSH setup is read: no
    `~/.ssh/config`, no default key files, no password, no agent forwarding. The agent is let go once logged in.
 4. **Window.** The window opens only once the shell is open, so a refusal is said in a dialog and leaves no
-   empty window. The terminal is `xterm-256color` at the window's size, with 5000 lines of history.
+   empty window; if the window itself cannot be opened, the session is closed and a dialog says so. The
+   terminal is `xterm-256color` at the window's size, with 5000 lines of history.
 
 Refused in this delivery, saying why: a server with a jump host (C1) and `keyring:` credentials (C5).
 
