@@ -8,6 +8,25 @@ inventory, checks their host keys and opens them in SSH consoles in windows
 [install](docs/install.md). The first usable delivery is the first table of the
 [roadmap](docs/roadmap.md).
 
+![The server list, consoles on web-01 and db-01, then four windows tiled with htop and Midnight Commander](https://raw.githubusercontent.com/wiki/divengine/turbops/images/tour.gif)
+
+## The wiki
+
+How to use it, with pictures: [the Turbops wiki](https://github.com/divengine/turbops/wiki).
+
+- [Getting Started](https://github.com/divengine/turbops/wiki/Getting-Started): install, add a server, connect.
+- [SSH Consoles](https://github.com/divengine/turbops/wiki/SSH-Consoles) and
+  [Keyboard Shortcuts](https://github.com/divengine/turbops/wiki/Keyboard-Shortcuts).
+- [Server Management](https://github.com/divengine/turbops/wiki/Server-Management),
+  [SSH Authentication](https://github.com/divengine/turbops/wiki/SSH-Authentication),
+  [Host Key Verification](https://github.com/divengine/turbops/wiki/Host-Key-Verification).
+- [Practical Workflows](https://github.com/divengine/turbops/wiki/Practical-Workflows) and
+  [Nested Applications](https://github.com/divengine/turbops/wiki/Nested-Applications): Turbops inside Turbops.
+- [Troubleshooting](https://github.com/divengine/turbops/wiki/Troubleshooting) and
+  [Current Limitations](https://github.com/divengine/turbops/wiki/Current-Limitations).
+
+The wiki's pictures are made from the real program against demo servers by `tools/wiki_shots.py`.
+
 ## What it will be
 
 One desktop in the terminal to look after your own servers: SSH sessions in
