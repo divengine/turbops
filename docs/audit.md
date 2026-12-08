@@ -1,7 +1,7 @@
 # Audit: design
 
 Status: design only. Nothing is recorded yet. A minimal store comes before the
-first operation that changes trust (A6). The full store comes in A12. See the [roadmap](roadmap.md).
+first operation that changes trust (S3). The full store comes in C7. See the [roadmap](roadmap.md).
 
 ## A record
 
@@ -61,30 +61,29 @@ variables, error messages from servers or libraries, and parameters not declared
 - **Local and private:** only its user can read the file.
 - **Not tamper-proof:** the user can edit or delete it. It is a record, not evidence.
 
-## Trust (A6) before the full store
+## Trust (S3) before the full store
 
-Trusting a host key is the first change Turbops makes, so its record cannot wait for A12:
+Trusting a host key is the first change Turbops makes, so its record cannot wait for C7:
 
-1. A2 creates the database and its `audit` table, with the fields above.
-2. A6 writes the started record, then the `known_hosts` line (atomically), then the result.
+1. S3 creates the database and its `audit` table, with the fields above.
+2. S3 writes the started record, then the `known_hosts` line (atomically), then the result.
    If the first write fails, the key is not trusted.
-3. A12 adds the rest: other operations, `audit list --json`, retention, and the leak test below.
+3. C7 adds the rest: other operations, `audit list --json`, retention, and the leak test below.
 
 ## Which step gives what
 
 | Step | Gives |
 |---|---|
 | A1 inventory | The file's SHA-256 and checked host ids. Nothing is recorded |
-| A2 storage | The database and the `audit` table |
-| A3 operations | Result, reason codes, effect, declared safe parameters |
-| A6 host keys | `host.trust`, recorded as above |
-| A9 connections | Opened, closed, lost, with the jump chain |
-| A10 check | `host.check` |
-| A12 audit | All operations, `audit list --json`, retention |
-| B6 saved commands | `command.send`: the saved command's id, never the session |
+| S3 host keys | The database, the `audit` table and `host.trust`, recorded as above |
+| C2 operations | Result, reason codes, effect, declared safe parameters |
+| C3 connections | Opened, closed, lost, with the jump chain |
+| C4 check | `host.check` |
+| C6 saved commands | `command.send`: the saved command's id, never the session |
+| C7 audit | All operations, `audit list --json`, retention |
 
 ## Tests
 
-From A6: a trust whose record cannot be written does not change `known_hosts`.
-From A12: a known fake secret goes through every step that records, and is
+From S3: a trust whose record cannot be written does not change `known_hosts`.
+From C7: a known fake secret goes through every step that records, and is
 searched for in the database file and in the logs. It must not be found.

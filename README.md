@@ -2,8 +2,9 @@
 
 An extensible terminal-based infrastructure operations workspace.
 
-**Status: early development.** Nothing here manages a server yet. The core is
-being built step by step ([roadmap](docs/roadmap.md)).
+**Status: early development.** `turbops` opens a desktop with the servers of your
+inventory. SSH consoles in windows come next; the first usable delivery is the
+first table of the [roadmap](docs/roadmap.md).
 
 ## What it will be
 
@@ -19,6 +20,7 @@ It is part of the Divengine family and uses
 - [Study](docs/study.md): the tools and libraries compared, and what was measured.
 - [MVP](docs/mvp.md): what the first version does and does not do.
 - [Roadmap](docs/roadmap.md): the steps to 0.1.0.
+- [Desktop](docs/desktop.md): running `turbops`, its folder and its keys.
 - [Inventory](docs/inventory.md): the hosts file.
 - [Audit](docs/audit.md): what is recorded, and what never is.
 - [Architecture](docs/architecture.md): the parts and their contracts.

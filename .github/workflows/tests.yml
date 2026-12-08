@@ -33,7 +33,7 @@ jobs:
       - run: python -m pytest -v tests acceptance
 
   package:
-    name: Wheel in a clean environment, with TurboFrame
+    name: Wheel in a clean environment, with TurboFrame 0.4.0
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -44,10 +44,10 @@ jobs:
       - run: python -m pip install build && python -m build
       - run: |
           python -m venv /tmp/clean
-          /tmp/clean/bin/pip install "$(ls dist/*.whl)[tui]"
+          /tmp/clean/bin/pip install "$(ls dist/*.whl)"
           cd /tmp
           /tmp/clean/bin/turbops --version
-          /tmp/clean/bin/python -c "import turboframe.ui.app; from importlib.metadata import version as v; assert v('turboframe') == '0.2.1'"
+          /tmp/clean/bin/python -c "import turbops.desktop.app, turboframe.console.avt; from importlib.metadata import version as v; assert v('turboframe') == '0.4.0'"
 
   # The one check to require: it passes only when every job passed.
   ci-ok:
