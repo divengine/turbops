@@ -13,18 +13,18 @@ license = "GPL-3.0-or-later"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"
 classifiers = [
-    "Development Status :: 1 - Planning",
+    "Development Status :: 2 - Pre-Alpha",
     "Environment :: Console",
     "Intended Audience :: System Administrators",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Private :: Do Not Upload",
 ]
-dependencies = []  # the core uses the standard library only (docs/architecture.md)
+# The core uses the standard library only (docs/architecture.md); the desktop needs TurboFrame and its console.
+# TurboFrame by the commit of its tag v0.4.0. Never "turboframe" from PyPI: that is another project (docs/study.md).
+dependencies = ["turboframe[console] @ git+https://github.com/divengine/turboframe@9ecacde26ad9640877e3e4fcbeaa3eb69cd24c98"]
 
 [project.optional-dependencies]
-# TurboFrame by the commit of its tag v0.2.1. Never "turboframe" from PyPI: that is another project (docs/study.md).
-tui = ["turboframe @ git+https://github.com/divengine/turboframe@75dbdee3a6cb9efa5f5ff422d3665c4afc50aca2"]
 dev = ["pytest>=8"]
 
 [project.urls]

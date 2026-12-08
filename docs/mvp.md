@@ -18,12 +18,14 @@ the remote agent (0.5), and databases and messaging (0.6).
 
 ## Ready to start when
 
-**Changed on 2026-12-07:** the core and the command line (stage A of the
-[roadmap](roadmap.md)) start now. The desktop and the sessions in windows wait
-for TurboFrame 0.4.0 and still need the checks below.
+**Changed on 2026-12-07:** the core and the command line start now.
 
+**Changed on 2026-12-08:** TurboFrame 0.4.0 is out, with its console. The first delivery is a usable SSH
+client: the desktop, a dialog to add and edit servers, host keys, and SSH consoles in windows (the
+[roadmap](roadmap.md)'s first table). The dialog that adds a server is part of it; the wizards left out
+above are the operation wizards of 0.3. The rest of this list follows that delivery.
 
-The terminal prototype passes these on Linux and Windows:
+The owner checks these by hand on Linux and Windows, in the first delivery's acceptance (S6):
 
 - vim and tmux start, redraw after a resize and exit cleanly.
 - Wide characters, emoji and 24-bit colours are right.
