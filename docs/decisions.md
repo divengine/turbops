@@ -14,7 +14,7 @@ The owner reviewed and accepted all thirteen on 2026-12-03, with the conditions 
 | D8 | SSH agent first, never plain files for secrets | keyring stays optional | Accepted |
 | D9 | Plugins are trusted code, off by default | Never described as a sandbox | Accepted |
 | D10 | Remote agent in 0.5 | Only after its own security review | Accepted |
-| D11 | TurboFrame pinned by commit | The commit of a published version, with its tag recorded. Since 2026-12-08 v0.4.0, `9ecacde26ad9640877e3e4fcbeaa3eb69cd24c98`, with its `console` extra, is a dependency of the package (before: v0.2.1 as the `tui` extra) | Accepted |
+| D11 | TurboFrame pinned by commit | The commit of a published version, with its tag recorded. Since 2026-12-11 v0.5.1, `f512d87f57efa531f584106db060caa74f1caf6f`, with its `console` extra, is a dependency of the package (before: v0.4.0 from 2026-12-08, `9ecacde26ad9640877e3e4fcbeaa3eb69cd24c98`; v0.2.1 as the `tui` extra). Its hosted web mode (`hosted` extra) is not used | Accepted |
 | D12 | GitHub only, not PyPI | No release without useful features | Accepted |
 | D13 | Linux and Windows required, macOS by hand | none | Accepted |
 

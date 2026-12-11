@@ -35,8 +35,10 @@ cannot read means the default theme.
 
 Options > Colors is TurboFrame's: the desktop takes each theme as you move through the list, OK keeps it for
 the next start, Cancel goes back. The colour depth (automatic, true colour, 256 or 16) is for a terminal that
-says less than it can, as often over SSH or tmux, and applies from the next start. The server list uses the
-theme's list colours: in the default theme black on cyan, the selected server cyan on black.
+says less than it can, as often over SSH or tmux, and applies from the next start. The server list is a window
+in TurboFrame's cyan palette (since TurboFrame 0.5.0): in the default theme black on cyan with a white frame
+while active, the selected server cyan on black while the list has the focus. Every theme draws the palette in
+its own colours.
 
 ## Keys
 
