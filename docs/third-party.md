@@ -2,7 +2,7 @@
 
 Checked on 2026-12-03 for what the demo uses. Nothing is copied into this repository.
 
-**Since 2026-12-08** the package itself depends on TurboFrame 0.4.0 with its `console` extra, which brings
+**Since 2026-12-08** the package itself depends on TurboFrame (0.5.1 since 2026-12-11) with its `console` extra, which brings
 pyavt 0.1.2 and, on Windows only, pywinpty (MIT, with compiled Rust parts of its own). The demo keeps
 TurboFrame 0.2.1. TurboFrame's own list for a frozen binary is in its docs/third-party.md, "The console in a
 frozen binary"; the executables (roadmap step S5) carry those texts. AsyncSSH (`>=2.24.2,<3`) is a dependency
@@ -20,7 +20,7 @@ is to be checked on the first Windows build. This is a reading of the licenses, 
 
 | Package | Version | License | Where it is used |
 |---|---|---|---|
-| TurboFrame | 0.4.0 (package), 0.2.1 (demo) | GPL-3.0-or-later | windows, console |
+| TurboFrame | 0.5.1 (package), 0.2.1 (demo) | GPL-3.0-or-later | windows, console |
 | pywinpty | 3.x, Windows only | MIT | TurboFrame's local console (Servers > Local console) |
 | Textual | 8.2.8 | MIT | windows |
 | textual-vision | 0.0.1 | Apache-2.0 | windows |

@@ -60,3 +60,13 @@ def test_options_colors_keeps_the_theme_for_the_next_start(tmp_path):
     assert Settings(home.settings).load()["palette"] == other
     started = TurbopsApp(home)
     assert started.theme == other
+
+
+def test_the_server_list_is_a_cyan_window_with_the_focus(tmp_path):
+    home = Home(tmp_path / "t")
+    home.prepare()
+
+    async def check(app, pilot):
+        assert app.servers.palette == "cyan" and "-palette-cyan" in app.servers.classes
+        assert app.focused is app.servers.list  # the chosen server drawn as focused: cyan on black
+    run(home, check)

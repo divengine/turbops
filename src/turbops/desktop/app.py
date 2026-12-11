@@ -68,14 +68,10 @@ def describe(host: Host) -> str:
 
 
 class ServerList(ListBox):
-    """The list's own keys, plus Insert (add), F4 (edit) and Delete (remove). Its colours are the theme's lists'
-    (Turbo Pascal's: black on cyan), the chosen server the other way round (cyan on black)."""
+    """The list's own keys, plus Insert (add), F4 (edit) and Delete (remove). Its colours are its window's: the
+    chosen server is drawn as focused (cyan on black in the cyan palette) only while the list has the focus."""
 
-    DEFAULT_CSS = """
-    ServerList { background: $tf-list-bg; }
-    ServerList > .list-viewer--normal { color: $tf-list-text; background: $tf-list-bg; }
-    ServerList > .list-viewer--focused { color: $tf-list-bg; background: $tf-list-text; }
-    """
+    can_focus = True  # as TurboFrame's FileList: Textual's focus too, not only Turbo Vision's
 
     def tv_handle_key(self, event) -> bool:
         command = {"insert": CM_ADD, "f4": CM_EDIT, "delete": CM_REMOVE}.get(event.key)
@@ -86,7 +82,11 @@ class ServerList(ListBox):
 
 
 class ServersWindow(TVWindow):
-    """The servers of the inventory, one a line. Enter connects, Insert adds, F4 edits, Delete removes."""
+    """The servers of the inventory, one a line. Enter connects, Insert adds, F4 edits, Delete removes.
+    TurboFrame's cyan window palette: in Turbo Pascal's colours, black on cyan, a white frame while active and
+    the chosen server cyan on black; every theme draws it in its own colours."""
+
+    PALETTE = "cyan"
 
     def __init__(self, **kwargs) -> None:
         super().__init__("Servers", **kwargs)

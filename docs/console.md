@@ -1,7 +1,7 @@
 # SSH consoles
 
-Roadmap step S4. A server of the inventory opens in a console window on the desktop: TurboFrame 0.4.0's
-console (its view, window, emulator and session), with the SSH channel and the server management in Turbops.
+Roadmap step S4. A server of the inventory opens in a console window on the desktop: TurboFrame's
+console (its view, window, emulator and session, since 0.4.0), with the SSH channel and the server management in Turbops.
 
 ## Opening a server
 
@@ -27,7 +27,7 @@ Refused in this delivery, saying why: a server with a jump host (C1) and `keyrin
 
 ## A local console
 
-Servers > Local console (Alt+L) opens a shell on the machine Turbops runs on, with no SSH: TurboFrame 0.4.0's
+Servers > Local console (Alt+L) opens a shell on the machine Turbops runs on, with no SSH: TurboFrame's
 local console (`ConsoleMixin`, `turboframe.console.local`), mixed into the desktop. Turbops adds only the menu
 entry, the key, the title and where the shell starts:
 
