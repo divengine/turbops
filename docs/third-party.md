@@ -15,8 +15,8 @@ bootloader is in the executable, under GPL-2.0 with the bootloader exception), a
 SBOMs of pyavt (24 Rust parts) and cryptography (41, OpenSSL among them) with the standard texts of their
 licenses. bcrypt has Rust parts too but its wheel carries no list of them; they are named here from its
 source when issue 13 is closed. The Windows executable also carries pywinpty (since C8, the local console)
-with its DLLs; its own license files go in `licenses`, and whether its wheel lists the parts built into it
-is to be checked on the first Windows build. This is a reading of the licenses, not legal advice.
+with its DLLs; its own license files go in `licenses`, and its wheel lists the 43 parts built into it, which
+go in its `components.txt` like the others (checked in the 0.0.3 Windows build). This is a reading of the licenses, not legal advice.
 
 | Package | Version | License | Where it is used |
 |---|---|---|---|
