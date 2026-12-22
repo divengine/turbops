@@ -35,10 +35,13 @@ Working with it
 ---------------
 F10 opens the menu. In the server list: Insert adds a server, Enter connects, F4 edits, Delete removes.
 The first connection to a server shows its key's fingerprint: compare it, then type yes.
-Logging in: the SSH agent (ssh-agent on Linux; the OpenSSH agent service or Pageant on Windows), or a key
-file, whose passphrase is asked each time and never kept. Passwords are not supported.
+Logging in: the SSH agent (ssh-agent on Linux; the OpenSSH agent service on Windows), or a key file,
+whose passphrase is asked each time and never kept. Passwords and Pageant are not supported.
 In a console every key goes to the server; Ctrl+] gives the keyboard back to the desktop.
 Window > Tile arranges the consoles. Alt+X exits.
+
+Updating: put the new executable where the old one was; your folder stays. Removing: delete the
+executable, and the folder above only if you want your servers and trusted keys gone too.
 
 More: https://github.com/divengine/turbops/blob/main/docs/install.md
 Licenses: LICENSE.txt (Turbops, GPL-3.0-or-later) and the folder licenses. Source: SOURCE.txt.
