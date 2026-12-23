@@ -49,6 +49,13 @@ The rest of 0.1.0, in this order unless the owner changes it.
 
 The prototype in `prototypes/` stays until what replaces it passes its acceptance.
 
+## Taken ahead by the owner
+
+| Step | What |
+|---|---|
+| T1 | Tunnels declared per host in the inventory (`ssh -L`, `ssh -R`), checked, kept when a host is saved ([inventory.md](inventory.md)). Done |
+| T2 | Tunnels opened through the host's connection; a window with the open ones, their traffic and a way to close each; loopback by default, another address only after a question; a tunnel outlives its console only with `keep`; all closed on exit; each one in the audit record |
+
 ## Decided
 
 - `~/.ssh/config` is not read in 0.1. Hosts come from the inventory.

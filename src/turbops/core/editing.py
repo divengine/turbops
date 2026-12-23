@@ -31,7 +31,7 @@ _BARE = re.compile(r"[A-Za-z0-9_-]+\Z")
 def put_host(doc: dict, old_id: str | None, new_id: str, fields: Mapping[str, object]) -> None:
     """Add ``new_id``, or change ``old_id`` (and rename it to ``new_id``). An empty or None field is removed,
     so the host takes it from its profile or the built-in value. Settings the dialog does not edit (groups,
-    profile, jump) are kept, and the host keeps its place in the file."""
+    profile, jump, tunnels) are kept, and the host keeps its place in the file."""
     hosts = doc.setdefault("hosts", {})
     if new_id != old_id and new_id in hosts:
         raise InventoryError("inventory", [Problem(f"hosts.{_safe(new_id)}", "already exists")])
@@ -102,13 +102,19 @@ def write_atomically(path: Path, data: bytes) -> None:
 
 # ---------------------------------------------------------------------------------------------- TOML
 def dumps(doc: Mapping[str, object]) -> str:
-    """The inventory in one plain layout: the version, then profiles, groups and hosts, one table each.
-    Only what an inventory holds is written: text, whole numbers and lists of text."""
+    """The inventory in one plain layout: the version, then profiles, groups and hosts, one table each, a
+    host's tunnels after it as ``[[hosts.ID.tunnels]]``. Only what an inventory holds is written: text, whole
+    numbers, true and false, lists of text, and lists of tables of those."""
     lines = [HEADER.rstrip("\n"), f"version = {VERSION}"]
     for section in ("profiles", "groups", "hosts"):
         for name, table in (doc.get(section) or {}).items():
             lines += ["", f"[{section}.{_key(name)}]"]
-            lines += [f"{_key(k)} = {_value(v)}" for k, v in table.items()]
+            tables = {k: v for k, v in table.items() if _tables(v)}
+            lines += [f"{_key(k)} = {_value(v)}" for k, v in table.items() if k not in tables]
+            for key, items in tables.items():
+                for item in items:
+                    lines += ["", f"[[{section}.{_key(name)}.{_key(key)}]]"]
+                    lines += [f"{_key(k)} = {_value(v)}" for k, v in item.items()]
     unknown = set(doc) - {"version", *SECTIONS}
     if unknown:
         raise ValueError("only version, profiles, groups and hosts are written")
@@ -119,8 +125,15 @@ def _key(name: str) -> str:
     return name if _BARE.match(name) else _string(name)
 
 
+def _tables(value: object) -> bool:
+    """A list of tables (a host's tunnels), written as ``[[...]]`` after the table it belongs to."""
+    return isinstance(value, list) and bool(value) and all(isinstance(v, dict) for v in value)
+
+
 def _value(value: object) -> str:
-    if isinstance(value, bool) or not isinstance(value, (str, int, list)):
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if not isinstance(value, (str, int, list)):
         raise ValueError(f"cannot write a {type(value).__name__} in the inventory")
     if isinstance(value, str):
         return _string(value)

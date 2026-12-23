@@ -139,7 +139,7 @@ def test_dumps_round_trips_the_starter_and_lists():
     assert parse(dumps(doc)).hosts["h"].groups == ("g",)
 
 
-@pytest.mark.parametrize("bad", [1.5, True, {"a": 1}])
+@pytest.mark.parametrize("bad", [1.5, {"a": 1}, [{"a": 1.5}]])
 def test_dumps_refuses_what_an_inventory_does_not_hold(bad):
     with pytest.raises(ValueError):
         dumps({"version": 1, "hosts": {"h": {"address": bad}}})
