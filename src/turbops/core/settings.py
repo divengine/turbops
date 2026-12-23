@@ -1,9 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The desktop's settings, in ``settings.json`` in Turbops's folder: only the colours, for now.
+"""The desktop's settings, in ``settings.json`` in Turbops's folder: the colours and the server list's place.
 
 The store TurboFrame's Options > Colors asks for (``load() -> dict``, ``save(dict)``): ``palette`` (the theme)
-and ``colors`` (the colour depth). Nothing else is kept, and never a secret. A missing, unreadable or broken
-file reads as no settings: the default theme. A save writes the whole file at once, private to the user.
+and ``colors`` (the colour depth). Turbops adds the server list's place for the next start: ``dock`` (``left``
+when it is docked at the left edge), ``dock_size`` (its width there, in columns) and ``layout`` (where it was
+when it was not docked, as TurboFrame's ``layout.capture`` gives it). Nothing else is kept, and never a secret.
+A missing, unreadable or broken file, or a broken value, reads as no setting: the default. A save writes the
+whole file at once, private to the user.
 """
 from __future__ import annotations
 
@@ -11,7 +14,38 @@ import json
 import os
 from pathlib import Path
 
-KEYS = ("palette", "colors")
+TEXTS = ("palette", "colors")
+DOCK_SIDES = ("left",)
+DOCK_SIZES = range(10, 501)
+LAYOUT_WINDOWS = 20  # more than any layout Turbops keeps: one window, the server list
+
+
+def _layout(value) -> dict | None:
+    """A layout as ``layout.capture`` gives it, reduced to its plain values; ``layout.restore`` checks each
+    entry again and skips what it does not understand."""
+    if not isinstance(value, dict) or not isinstance(value.get("windows"), list):
+        return None
+    windows = []
+    for entry in value["windows"][:LAYOUT_WINDOWS]:
+        if not isinstance(entry, dict) or not isinstance(entry.get("key"), str):
+            continue
+        windows.append({k: entry[k] for k in ("key", "x", "y", "width", "height", "zoomed")
+                        if isinstance(entry.get(k), (str, int, bool))})
+    version = value.get("version")
+    return {"version": version if isinstance(version, int) else 0, "windows": windows}
+
+
+def _kept(data: dict) -> dict:
+    kept = {k: data[k] for k in TEXTS if isinstance(data.get(k), str)}
+    if data.get("dock") in DOCK_SIDES:
+        kept["dock"] = data["dock"]
+    size = data.get("dock_size")
+    if isinstance(size, int) and not isinstance(size, bool) and size in DOCK_SIZES:
+        kept["dock_size"] = size
+    layout = _layout(data.get("layout"))
+    if layout is not None:
+        kept["layout"] = layout
+    return kept
 
 
 class Settings:
@@ -25,10 +59,10 @@ class Settings:
             return {}
         if not isinstance(data, dict):
             return {}
-        return {k: data[k] for k in KEYS if isinstance(data.get(k), str)}
+        return _kept(data)
 
     def save(self, data: dict) -> None:
-        kept = {k: data[k] for k in KEYS if isinstance(data.get(k), str)}
+        kept = _kept(data)
         tmp = self.path.with_name(self.path.name + ".tmp")
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0), 0o600)
         with os.fdopen(fd, "wb") as f:

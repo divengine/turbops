@@ -16,6 +16,7 @@ from textual_vision.list_box import ListBox
 from textual_vision.list_viewer import ListViewer
 from textual_vision.menus import Menu, MenuItem, Separator, SubMenu
 from textual_vision.status_line import StatusDef, StatusItem
+from turboframe.ui import layout
 from turboframe.ui.app import DesktopApp
 from turboframe.ui.commands import CommandDef
 from turboframe.ui.console import CM_NEW_CONSOLE, ConsoleMixin, ConsoleView
@@ -46,8 +47,9 @@ CM_CHECK_KEY = Command.USER + 11
 CM_CONNECT = Command.USER + 12
 CM_COLORS = Command.USER + 13
 CM_CASCADE = Command.USER + 14
+CM_DOCK = Command.USER + 15
 COMMANDS = (CM_SERVERS, CM_RELOAD, CM_TILE, CM_NEXT, CM_CLOSE, CM_KEYS, CM_ABOUT, CM_ADD, CM_EDIT, CM_REMOVE,
-            CM_CHECK_KEY, CM_CONNECT, CM_COLORS, CM_CASCADE)
+            CM_CHECK_KEY, CM_CONNECT, CM_COLORS, CM_CASCADE, CM_DOCK)
 check_commands(COMMANDS)
 
 KEYS = """F10 opens the menu. Alt+number brings that window up; F6 the next one; Alt+0 lists the windows (type to filter).
@@ -58,10 +60,15 @@ Servers > Check host key asks the selected server for its key and compares it wi
 
 In a console every key goes to the server but Ctrl+], which gives the keyboard back to the desktop (F10, Alt+number)
 until you click the console. Shift+PageUp and Shift+PageDown scroll its history; Shift+drag selects and copies.
-Window > Tile arranges the windows side by side, Window > Cascade staggers them; Window > Close (or the window's close box) ends that console's session.
-Servers are kept in the inventory file shown in the list's title. Options > Colors changes the theme."""
+Window > Tile arranges the windows side by side, Window > Cascade staggers them, beside the server list when
+Window > Dock list keeps it at the left edge; Window > Close (or the window's close box) ends that console's session.
+Servers are kept in the inventory file shown in the list's title. Options > Colors changes the theme.
+The server list's place (docked or not, its size) is kept for the next start."""
 
 EMPTY = "No servers yet. Insert, or Servers > Add, adds one."
+
+SERVERS_KEY = "servers"  # the server list's key in a layout (its title names the inventory file)
+DOCK_SIZE = 40  # columns, the first time the list is docked; a width the user gives it is kept
 
 
 def describe(host: Host) -> str:
@@ -90,6 +97,7 @@ class ServersWindow(TVWindow):
     the chosen server cyan on black; every theme draws it in its own colours."""
 
     PALETTE = "cyan"
+    layout_key = SERVERS_KEY
 
     def __init__(self, **kwargs) -> None:
         super().__init__("Servers", **kwargs)
@@ -124,6 +132,7 @@ class TurbopsApp(ConsoleMixin, DesktopApp):
     COMMAND_DEFS = [
         CommandDef(CM_WINDOW_LIST, "window.list", "~L~ist...", "alt+0", "Every window, the one on top first"),
         CommandDef(CM_CASCADE, "window.cascade", "C~a~scade", "", "The windows staggered, the one on top in front"),
+        CommandDef(CM_DOCK, "window.dock", "~D~ock list", "", "The server list at the left edge, or free again"),
     ]
 
     def __init__(self, home: Home) -> None:
@@ -132,6 +141,10 @@ class TurbopsApp(ConsoleMixin, DesktopApp):
         self.inventory: Inventory | None = None
         self.problem: str | None = None
         self.servers: ServersWindow | None = None
+        saved = self.colors_store.load()
+        self.dock = saved.get("dock")  # Window > Dock list: "left", or None (free)
+        self.dock_size = saved.get("dock_size", DOCK_SIZE)
+        self.saved_layout = saved.get("layout")  # where the list was, when it was not docked
         super().__init__()
 
     def init_menu_bar(self) -> Menu:
@@ -142,7 +155,8 @@ class TurbopsApp(ConsoleMixin, DesktopApp):
                     MenuItem("~C~heck host key...", CM_CHECK_KEY), Separator(), MenuItem("~L~ist", CM_SERVERS),
                     MenuItem("~R~eload", CM_RELOAD), Separator(), MenuItem("E~x~it", Command.QUIT, "Alt+X")),
             SubMenu("~W~indow", self.menu_item(CM_WINDOW_LIST), Separator(), MenuItem("~T~ile", CM_TILE),
-                    self.menu_item(CM_CASCADE), MenuItem("~N~ext", CM_NEXT, "F6"), MenuItem("~C~lose", CM_CLOSE)),
+                    self.menu_item(CM_CASCADE), MenuItem("~N~ext", CM_NEXT, "F6"), MenuItem("~C~lose", CM_CLOSE),
+                    Separator(), self.menu_item(CM_DOCK)),
             SubMenu("~O~ptions", MenuItem("~C~olors...", CM_COLORS)),
             SubMenu("~H~elp", MenuItem("~K~eys", CM_KEYS), MenuItem("~A~bout", CM_ABOUT)),
         ])
@@ -180,6 +194,8 @@ class TurbopsApp(ConsoleMixin, DesktopApp):
         super().on_mount()
         self.reload()
         self.open_servers()
+        if self.dock is None:  # docked, open_servers put it there; free, where it was at the last exit
+            self.call_after_refresh(layout.restore, self, self.saved_layout)
 
     def open_servers(self) -> ServersWindow:
         """The server list, opened again if it was closed."""
@@ -188,6 +204,8 @@ class TurbopsApp(ConsoleMixin, DesktopApp):
             self.servers.title = f"Servers: {self.home.inventory}"
             self.servers.show(self.inventory, self.problem)
             self.insert_window(self.servers)
+            if self.dock is not None:
+                self.call_after_refresh(self.desktop.dock, self.servers, self.dock, self.dock_size)
         self.raise_window(self.servers)
         self._focus_when_active(self.servers, self.servers.list)
         return self.servers
@@ -232,6 +250,8 @@ class TurbopsApp(ConsoleMixin, DesktopApp):
             self.desktop.tile()
         elif command == CM_CASCADE:
             self.desktop.cascade()
+        elif command == CM_DOCK:
+            self.toggle_dock()
         elif command == CM_NEXT:
             self.cycle_windows(forward=True)
         elif command == CM_CLOSE:
@@ -266,7 +286,57 @@ class TurbopsApp(ConsoleMixin, DesktopApp):
             if await self.run_dialog(confirm("Exit", question)) != Command.YES:
                 return
         await console.close_all(self)
+        self.keep_place()
         self.exit()
+
+    # ------------------------------------------------------------ the server list's place
+    def toggle_dock(self) -> None:
+        """Window > Dock list: the server list at the left edge, as tall as the desktop, the other windows tiled and
+        cascaded beside it; again, free where it is. A closed list opens docked."""
+        servers = self.servers if self.servers is not None and self.servers.is_attached else None
+        if self.dock is None:
+            self.dock = "left"
+            if servers is None:
+                self.open_servers()  # docks it
+            else:
+                self.desktop.dock(servers, self.dock, self.dock_size)
+                self.raise_window(servers)
+            self.hint("The server list is docked at the left edge.")
+        else:
+            self.dock_size = self.docked_width()
+            self.dock = None
+            if servers is not None:
+                self.desktop.undock(servers)
+            self.hint("The server list is free again.")
+
+    def docked_width(self) -> int:
+        """The docked list's width now: the one given, or the one the user dragged it to."""
+        servers = self.servers
+        if servers is not None and servers.is_attached and self.desktop.docked_side(servers):
+            width = servers.outer_size.width
+            if width >= 10:
+                return width
+        return self.dock_size
+
+    def keep_place(self) -> None:
+        """On exit: whether the server list is docked and how wide, or, free, where it is and its size. A list
+        closed at exit keeps the place it had before. Never stops the exit: a file that cannot be written means
+        the default place next time."""
+        data = self.colors_store.load()
+        servers = self.servers if self.servers is not None and self.servers.is_attached else None
+        if self.dock is not None:
+            data["dock"], data["dock_size"] = self.dock, self.docked_width()
+        else:
+            data.pop("dock", None)
+            data["dock_size"] = self.dock_size
+            if servers is not None:
+                captured = layout.capture(self)
+                captured["windows"] = [w for w in captured["windows"] if w.get("key") == SERVERS_KEY]
+                data["layout"] = captured
+        try:
+            self.colors_store.save(data)
+        except OSError:
+            pass
 
     # ------------------------------------------------------------ servers
     def usable(self) -> bool:
