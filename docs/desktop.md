@@ -47,6 +47,7 @@ its own colours.
 | F10 | The menu |
 | Alt+X | Exit |
 | Alt+number, F6 | That window, the next window |
+| Alt+0 | Window > List: every window, the one on top first; type to filter, Enter brings it up |
 | Enter, in the server list | Connect to the selected server in a new console window |
 | Alt+L | A local console: a shell on this machine ([console.md](console.md)) |
 | Insert, in the server list | Add a server |

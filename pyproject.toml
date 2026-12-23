@@ -21,9 +21,9 @@ classifiers = [
     "Private :: Do Not Upload",
 ]
 # The core uses the standard library only (docs/architecture.md); the desktop needs TurboFrame and its console.
-# TurboFrame by the commit of its tag v0.5.3. Never "turboframe" from PyPI: that is another project (docs/study.md).
+# TurboFrame by the commit of its tag v0.6.1. Never "turboframe" from PyPI: that is another project (docs/study.md).
 dependencies = [
-    "turboframe[console] @ git+https://github.com/divengine/turboframe@d05cba11e72ecc43b9055d7541b666fe56e56a14",
+    "turboframe[console] @ git+https://github.com/divengine/turboframe@8dd23de08d521151d953e63fb2688e7d2ccfdf59",
     "asyncssh[bcrypt]>=2.24.2,<3",  # SSH, outside the core (docs/decisions.md, D3)
 ]
 
