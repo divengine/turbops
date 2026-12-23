@@ -55,8 +55,9 @@ the keys, windows, resizing and closing below are the same for both, and Exit co
 | Shift+drag | Select; the selection is copied when the button is released |
 
 A paste that would press Enter by itself is confirmed first. Several consoles can be open at once, on the same
-server or on others; Window > Tile puts them side by side, Window > Cascade staggers them, Window > List (Alt+0)
-finds one by its title, and each window can be moved and resized; the server is told the new size. Window >
+server or on others; Window > Tile puts them side by side, Window > Cascade staggers them (beside the server
+list when it is docked, [desktop.md](desktop.md)), Window > List (Alt+0) finds one by its title, and each
+window can be moved and resized; the server is told the new size. Window >
 Close, or the window's close box, ends that session. When the shell ends the window stays, saying how it ended
 (its status, or that the connection was lost), until you close it. Alt+0 reaches the desktop only while it has
 the keyboard: in a console you are typing in, it goes to the program like any other key.

@@ -28,8 +28,10 @@ nothing else. The format is in [inventory.md](inventory.md). A file Turbops cann
 and setting, never by value, and no server is shown until it is fixed.
 
 `settings.json`, beside it, keeps the colours chosen in Options > Colors (`palette`, the theme, and `colors`,
-the colour depth) and nothing else. Turbops writes it, private to you, when you press OK there; a file it
-cannot read means the default theme.
+the colour depth) and the server list's place: `dock` (`left` while Window > Dock list keeps it at the left
+edge), `dock_size` (its width there) and `layout` (where it was and its size when it was free, as TurboFrame's
+`layout.capture` gives it). Nothing else, and never a secret. Turbops writes it, private to you, when you press
+OK in Options > Colors and when you exit; a file it cannot read means the default theme and the default place.
 
 ## Colours
 
@@ -59,6 +61,16 @@ Servers > Check host key asks the selected server for its key, without logging i
 known_hosts: a new key is trusted only when you type `yes` ([hostkeys.md](hostkeys.md)).
 
 Servers > Reload reads the inventory again after you edit it by hand.
+
+## The server list's place
+
+Window > Dock list keeps the server list against the left edge, as tall as the desktop, 40 columns wide the
+first time; drag its edge to change the width. Window > Tile and Window > Cascade arrange the other windows
+beside it, and it stays there when the terminal changes size. Choose it again and the list is free where it
+is. Closed while docked, Servers > List opens it docked again.
+
+Turbops keeps the list's place for the next start: docked and how wide, or, free, where it was and its size.
+Consoles are not kept: each session ends with Turbops.
 
 ## Adding a server
 
