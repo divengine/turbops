@@ -14,7 +14,7 @@ The owner reviewed and accepted all thirteen on 2026-12-03, with the conditions 
 | D8 | SSH agent first, never plain files for secrets | keyring stays optional | Accepted |
 | D9 | Plugins are trusted code, off by default | Never described as a sandbox | Accepted |
 | D10 | Remote agent in 0.5 | Only after its own security review | Accepted |
-| D11 | TurboFrame pinned by commit | The commit of a published version, with its tag recorded. Since 2026-12-21 v0.5.3, `d05cba11e72ecc43b9055d7541b666fe56e56a14`, with its `console` extra, is a dependency of the package (before: v0.5.1 from 2026-12-11, `f512d87f57efa531f584106db060caa74f1caf6f`; v0.4.0 from 2026-12-08, `9ecacde26ad9640877e3e4fcbeaa3eb69cd24c98`; v0.2.1 as the `tui` extra). Its hosted web mode (`hosted` extra) is not used | Accepted |
+| D11 | TurboFrame pinned by commit | The commit of a published version, with its tag recorded. Since 2026-12-23 v0.6.1, `8dd23de08d521151d953e63fb2688e7d2ccfdf59`, with its `console` extra, is a dependency of the package (before: v0.5.3 from 2026-12-21, `d05cba11e72ecc43b9055d7541b666fe56e56a14`; v0.5.1 from 2026-12-11, `f512d87f57efa531f584106db060caa74f1caf6f`; v0.4.0 from 2026-12-08, `9ecacde26ad9640877e3e4fcbeaa3eb69cd24c98`; v0.2.1 as the `tui` extra). Its hosted web mode (`hosted` extra) is not used | Accepted |
 | D12 | GitHub only, not PyPI | No release without useful features | Accepted |
 | D13 | Linux and Windows required, macOS by hand | none | Accepted |
 

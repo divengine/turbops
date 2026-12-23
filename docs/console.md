@@ -50,14 +50,16 @@ the keys, windows, resizing and closing below are the same for both, and Exit co
 | Key | Does |
 |---|---|
 | Any key | Goes to the server |
-| Ctrl+] | Gives the keyboard back to the desktop (F10, Alt+number) until you click the console |
+| Ctrl+] | Gives the keyboard back to the desktop (F10, Alt+number, Alt+0) until you click the console |
 | Shift+PageUp, Shift+PageDown, the wheel | Scroll the history |
 | Shift+drag | Select; the selection is copied when the button is released |
 
 A paste that would press Enter by itself is confirmed first. Several consoles can be open at once, on the same
-server or on others; Window > Tile arranges them, and each window can be moved and resized; the server is told
-the new size. Window > Close, or the window's close box, ends that session. When the shell ends the window
-stays, saying how it ended (its status, or that the connection was lost), until you close it.
+server or on others; Window > Tile puts them side by side, Window > Cascade staggers them, Window > List (Alt+0)
+finds one by its title, and each window can be moved and resized; the server is told the new size. Window >
+Close, or the window's close box, ends that session. When the shell ends the window stays, saying how it ended
+(its status, or that the connection was lost), until you close it. Alt+0 reaches the desktop only while it has
+the keyboard: in a console you are typing in, it goes to the program like any other key.
 
 Exit with consoles still open asks first, then closes every session, each within two seconds.
 

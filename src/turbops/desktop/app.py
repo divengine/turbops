@@ -17,9 +17,11 @@ from textual_vision.list_viewer import ListViewer
 from textual_vision.menus import Menu, MenuItem, Separator, SubMenu
 from textual_vision.status_line import StatusDef, StatusItem
 from turboframe.ui.app import DesktopApp
-from turboframe.ui.console import CM_NEW_CONSOLE, ConsoleMixin
+from turboframe.ui.commands import CommandDef
+from turboframe.ui.console import CM_NEW_CONSOLE, ConsoleMixin, ConsoleView
 from turboframe.ui.desktop import check_commands
 from turboframe.ui.dialogs import confirm, information
+from turboframe.ui.windowlist import CM_WINDOW_LIST, choose_window
 from turboframe.ui.windows import TVWindow
 
 from turbops import __version__
@@ -43,11 +45,12 @@ CM_REMOVE = Command.USER + 10
 CM_CHECK_KEY = Command.USER + 11
 CM_CONNECT = Command.USER + 12
 CM_COLORS = Command.USER + 13
+CM_CASCADE = Command.USER + 14
 COMMANDS = (CM_SERVERS, CM_RELOAD, CM_TILE, CM_NEXT, CM_CLOSE, CM_KEYS, CM_ABOUT, CM_ADD, CM_EDIT, CM_REMOVE,
-            CM_CHECK_KEY, CM_CONNECT, CM_COLORS)
+            CM_CHECK_KEY, CM_CONNECT, CM_COLORS, CM_CASCADE)
 check_commands(COMMANDS)
 
-KEYS = """F10 opens the menu. Alt+number brings that window up; F6 the next one.
+KEYS = """F10 opens the menu. Alt+number brings that window up; F6 the next one; Alt+0 lists the windows (type to filter).
 
 In the server list: Enter connects to the selected server in a new console window, Insert adds a server,
 F4 edits the selected one, Delete removes it. Alt+L opens a local console: a shell on this machine.
@@ -55,7 +58,7 @@ Servers > Check host key asks the selected server for its key and compares it wi
 
 In a console every key goes to the server but Ctrl+], which gives the keyboard back to the desktop (F10, Alt+number)
 until you click the console. Shift+PageUp and Shift+PageDown scroll its history; Shift+drag selects and copies.
-Window > Tile arranges the windows; Window > Close (or the window's close box) ends that console's session.
+Window > Tile arranges the windows side by side, Window > Cascade staggers them; Window > Close (or the window's close box) ends that console's session.
 Servers are kept in the inventory file shown in the list's title. Options > Colors changes the theme."""
 
 EMPTY = "No servers yet. Insert, or Servers > Add, adds one."
@@ -117,6 +120,12 @@ class TurbopsApp(ConsoleMixin, DesktopApp):
     TITLE = "Turbops"
     CONSOLE_IN_WEB = False  # in web mode a local console would be a shell on the host: off (docs/console.md)
 
+    # Defined once with TurboFrame's commands (menu item, key, hint); the other commands keep their menu items.
+    COMMAND_DEFS = [
+        CommandDef(CM_WINDOW_LIST, "window.list", "~L~ist...", "alt+0", "Every window, the one on top first"),
+        CommandDef(CM_CASCADE, "window.cascade", "C~a~scade", "", "The windows staggered, the one on top in front"),
+    ]
+
     def __init__(self, home: Home) -> None:
         self.home = home
         self.colors_store = Settings(home.settings)  # Options > Colors: the theme, kept for the next start
@@ -132,8 +141,8 @@ class TurbopsApp(ConsoleMixin, DesktopApp):
                     MenuItem("Re~m~ove", CM_REMOVE, "Del"), Separator(),
                     MenuItem("~C~heck host key...", CM_CHECK_KEY), Separator(), MenuItem("~L~ist", CM_SERVERS),
                     MenuItem("~R~eload", CM_RELOAD), Separator(), MenuItem("E~x~it", Command.QUIT, "Alt+X")),
-            SubMenu("~W~indow", MenuItem("~T~ile", CM_TILE), MenuItem("~N~ext", CM_NEXT, "F6"),
-                    MenuItem("~C~lose", CM_CLOSE)),
+            SubMenu("~W~indow", self.menu_item(CM_WINDOW_LIST), Separator(), MenuItem("~T~ile", CM_TILE),
+                    self.menu_item(CM_CASCADE), MenuItem("~N~ext", CM_NEXT, "F6"), MenuItem("~C~lose", CM_CLOSE)),
             SubMenu("~O~ptions", MenuItem("~C~olors...", CM_COLORS)),
             SubMenu("~H~elp", MenuItem("~K~eys", CM_KEYS), MenuItem("~A~bout", CM_ABOUT)),
         ])
@@ -192,8 +201,17 @@ class TurbopsApp(ConsoleMixin, DesktopApp):
         if self.servers is not None and self.servers.is_attached:
             self.servers.show(self.inventory, self.problem)
 
+    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
+        """Alt+0 is the window list's key only while the desktop has the keyboard: in a console that has it, the
+        key goes on to the program, as every key but Ctrl+] does. The menu offers the list all the same."""
+        if action == "command" and parameters == (CM_WINDOW_LIST,):
+            focused = self.focused
+            if isinstance(focused, ConsoleView) and not focused.released:
+                return False
+        return super().check_action(action, parameters)
+
     def on_command_message(self, message: CommandMessage) -> None:
-        if message.command in (*COMMANDS, CM_NEW_CONSOLE, Command.QUIT):
+        if message.command in (*COMMANDS, CM_WINDOW_LIST, CM_NEW_CONSOLE, Command.QUIT):
             message.stop()
             message.prevent_default()
             self.run_command(message.command)
@@ -208,8 +226,12 @@ class TurbopsApp(ConsoleMixin, DesktopApp):
             self.open_servers()
         elif command == CM_RELOAD:
             self.reload()
+        elif command == CM_WINDOW_LIST:
+            await choose_window(self)
         elif command == CM_TILE:
             self.desktop.tile()
+        elif command == CM_CASCADE:
+            self.desktop.cascade()
         elif command == CM_NEXT:
             self.cycle_windows(forward=True)
         elif command == CM_CLOSE:
