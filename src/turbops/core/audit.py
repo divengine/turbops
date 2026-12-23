@@ -35,10 +35,16 @@ TYPES = {  # a type is a check: a value that fails it is refused
     "seconds": lambda v: type(v) in (int, float) and 0 <= v < 10**7,
     "method": lambda v: v in ("agent", "file", "keyring"),
     "stage": lambda v: v in ("before", "during", "after"),
+    "id": lambda v: isinstance(v, str) and bool(_ID.match(v)),
+    "side": lambda v: v in ("local", "remote"),
+    "port": lambda v: type(v) is int and 0 < v < 65536,
+    "flag": lambda v: type(v) is bool,
 }
 
 OPERATIONS = {  # id: (version, effect, the parameters it declares safe, each with its type)
     "host.trust": (1, "change", {"fingerprint": "fingerprint", "algorithm": "algorithm"}),
+    "tunnel.open": (1, "change", {"name": "id", "side": "side", "listen_port": "port", "to_port": "port",
+                                  "loopback": "flag", "keep": "flag"}),
 }
 
 REASONS = {  # code: the details it may carry
@@ -46,7 +52,7 @@ REASONS = {  # code: the details it may carry
     "host_key_revoked": ("fingerprint",), "host_key_conflict": ("fingerprint",),
     "host_key_unsupported": ("fingerprint",), "known_hosts_unreadable": ("line",),
     "auth_failed": ("method",), "unreachable": ("seconds",), "timeout": ("seconds",),
-    "cancelled_by_user": (), "connection_lost": ("stage",), "not_confirmed": (), "internal": (),
+    "cancelled_by_user": (), "connection_lost": ("stage",), "not_confirmed": (), "listen_failed": (), "internal": (),
 }
 _DETAIL_TYPE = {"fingerprint": "fingerprint", "line": "line", "method": "method", "seconds": "seconds",
                 "stage": "stage"}

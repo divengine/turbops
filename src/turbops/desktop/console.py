@@ -17,7 +17,7 @@ from turboframe.ui.console import ConsoleWindow
 from turboframe.ui.dialogs import TVDialog, information
 
 from turbops.core.inventory import Host
-from turbops.desktop import trust
+from turbops.desktop import trust, tunnels
 
 SCROLLBACK = 5000
 TRIES = 3  # passphrases asked before giving up
@@ -87,6 +87,7 @@ class ServerConsole(ConsoleWindow):
             await self.channel.close()
 
     def on_unmount(self) -> None:
+        tunnels.console_closed(self.app, self)  # but those with keep
         if self.view.session is None:
             asyncio.ensure_future(self.channel.close())
 
@@ -172,6 +173,7 @@ async def connect(app, host: Host) -> ServerConsole | None:
     except BaseException:  # cancelled: closed all the same
         await channel.close()
         raise
+    await tunnels.open_for(app, host, channel, window)  # the ones its inventory entry declares
     return window
 
 

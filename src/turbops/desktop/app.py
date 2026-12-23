@@ -30,7 +30,8 @@ from turbops.core.editing import change, put_host, remove_host
 from turbops.core.home import Home
 from turbops.core.inventory import Host, Inventory, InventoryError, load
 from turbops.core.settings import Settings
-from turbops.desktop import console, trust
+from turbops.desktop import console, trust, tunnels
+from turbops.desktop.tunnels import CM_CLOSE_TUNNEL, CM_TUNNELS
 from turbops.desktop.servers import Entry, ServerDialog, fields
 
 CM_SERVERS = Command.USER + 1
@@ -49,7 +50,7 @@ CM_COLORS = Command.USER + 13
 CM_CASCADE = Command.USER + 14
 CM_DOCK = Command.USER + 15
 COMMANDS = (CM_SERVERS, CM_RELOAD, CM_TILE, CM_NEXT, CM_CLOSE, CM_KEYS, CM_ABOUT, CM_ADD, CM_EDIT, CM_REMOVE,
-            CM_CHECK_KEY, CM_CONNECT, CM_COLORS, CM_CASCADE, CM_DOCK)
+            CM_CHECK_KEY, CM_CONNECT, CM_COLORS, CM_CASCADE, CM_DOCK, CM_TUNNELS, CM_CLOSE_TUNNEL)
 check_commands(COMMANDS)
 
 KEYS = """F10 opens the menu. Alt+number brings that window up; F6 the next one; Alt+0 lists the windows (type to filter).
@@ -57,6 +58,7 @@ KEYS = """F10 opens the menu. Alt+number brings that window up; F6 the next one;
 In the server list: Enter connects to the selected server in a new console window, Insert adds a server,
 F4 edits the selected one, Delete removes it. Alt+L opens a local console: a shell on this machine.
 Servers > Check host key asks the selected server for its key and compares it with known_hosts.
+A server's tunnels open with its console; Servers > Tunnels lists them with their traffic, Delete closes one.
 
 In a console every key goes to the server but Ctrl+], which gives the keyboard back to the desktop (F10, Alt+number)
 until you click the console. Shift+PageUp and Shift+PageDown scroll its history; Shift+drag selects and copies.
@@ -133,6 +135,7 @@ class TurbopsApp(ConsoleMixin, DesktopApp):
         CommandDef(CM_WINDOW_LIST, "window.list", "~L~ist...", "alt+0", "Every window, the one on top first"),
         CommandDef(CM_CASCADE, "window.cascade", "C~a~scade", "", "The windows staggered, the one on top in front"),
         CommandDef(CM_DOCK, "window.dock", "~D~ock list", "", "The server list at the left edge, or free again"),
+        CommandDef(CM_TUNNELS, "servers.tunnels", "T~u~nnels", "", "The open tunnels, their traffic; close them"),
     ]
 
     def __init__(self, home: Home) -> None:
@@ -152,7 +155,8 @@ class TurbopsApp(ConsoleMixin, DesktopApp):
             SubMenu("~S~ervers", MenuItem("C~o~nnect", CM_CONNECT, "Enter"), *self.local_items(), Separator(),
                     MenuItem("~A~dd...", CM_ADD, "Ins"), MenuItem("~E~dit...", CM_EDIT, "F4"),
                     MenuItem("Re~m~ove", CM_REMOVE, "Del"), Separator(),
-                    MenuItem("~C~heck host key...", CM_CHECK_KEY), Separator(), MenuItem("~L~ist", CM_SERVERS),
+                    MenuItem("~C~heck host key...", CM_CHECK_KEY), self.menu_item(CM_TUNNELS), Separator(),
+                    MenuItem("~L~ist", CM_SERVERS),
                     MenuItem("~R~eload", CM_RELOAD), Separator(), MenuItem("E~x~it", Command.QUIT, "Alt+X")),
             SubMenu("~W~indow", self.menu_item(CM_WINDOW_LIST), Separator(), MenuItem("~T~ile", CM_TILE),
                     self.menu_item(CM_CASCADE), MenuItem("~N~ext", CM_NEXT, "F6"), MenuItem("~C~lose", CM_CLOSE),
@@ -252,6 +256,10 @@ class TurbopsApp(ConsoleMixin, DesktopApp):
             self.desktop.cascade()
         elif command == CM_DOCK:
             self.toggle_dock()
+        elif command == CM_TUNNELS:
+            tunnels.open_window(self)
+        elif command == CM_CLOSE_TUNNEL:
+            await tunnels.close_selected(self)
         elif command == CM_NEXT:
             self.cycle_windows(forward=True)
         elif command == CM_CLOSE:
@@ -279,12 +287,15 @@ class TurbopsApp(ConsoleMixin, DesktopApp):
                 await self.remove_server(host)
 
     async def quit(self) -> None:
-        """Exit, closing every console first; with consoles still open, after a question."""
+        """Exit, closing every tunnel and console first; with consoles or tunnels still open, after a question."""
         open_ = [w for w in console.all_consoles(self) if console.running(w)]
-        if open_:
-            question = f"{len(open_)} console(s) still open. Close them and exit?"
+        open_tunnels = len(tunnels.open_tunnels(self))
+        if open_ or open_tunnels:
+            parts = [f"{len(open_)} console(s)"] * bool(open_) + [f"{open_tunnels} tunnel(s)"] * bool(open_tunnels)
+            question = f"{' and '.join(parts)} still open. Close them and exit?"
             if await self.run_dialog(confirm("Exit", question)) != Command.YES:
                 return
+        await tunnels.close_all(self)  # kept ones too: nothing outlives Turbops
         await console.close_all(self)
         self.keep_place()
         self.exit()

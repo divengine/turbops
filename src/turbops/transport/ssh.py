@@ -222,7 +222,9 @@ class SshChannel:
     - ``write()`` never waits and raises ``ChannelFull`` past ``MAX_PENDING`` bytes not sent yet.
     - A lost connection ends the output with ``failure`` set to a fixed text; ``read()`` does not raise.
     - ``close()`` closes the session and the connection within ``CLOSE_GRACE`` seconds, then drops them;
-      it never raises and calling it again waits for the same close."""
+      it never raises and calling it again waits for the same close.
+    - ``hold(holder)`` keeps the connection open after ``close()`` (a tunnel with ``keep``, docs/tunnels.md) until
+      every holder is let go with ``release(holder)``."""
 
     def __init__(self) -> None:
         self.session = _Session(self)
@@ -237,6 +239,18 @@ class SshChannel:
         self._closed = False
         self._closing: asyncio.Future | None = None
         self._readable = asyncio.Event()
+        self._holders: set = set()
+        self.connection_closed_by_turbops = False  # a tunnel that ends with the connection is lost only when False
+
+    # ------------------------------------------------------------------ the connection's other users
+    def hold(self, holder) -> None:
+        self._holders.add(holder)
+
+    async def release(self, holder) -> None:
+        """``holder`` no longer needs the connection: once the shell is closed too, the connection closes."""
+        self._holders.discard(holder)
+        if self._closed and not self._holders and self._closing is not None and self._closing.done():
+            await self._close_connection(asyncio.get_running_loop().time() + CLOSE_GRACE)
 
     # ------------------------------------------------------------------ AsyncSSH's side
     def _arrived(self, data: bytes) -> None:
@@ -315,14 +329,23 @@ class SshChannel:
             if self.chan is not None:
                 self.chan.close()
                 await asyncio.wait_for(self.chan.wait_closed(), max(0.0, deadline - loop.time()))
+        except (asyncio.TimeoutError, TimeoutError, OSError, asyncssh.Error):
+            pass
+        self._output.clear()
+        self._ahead = 0
+        if not self._holders:
+            await self._close_connection(deadline)
+
+    async def _close_connection(self, deadline: float) -> None:
+        loop = asyncio.get_running_loop()
+        self.connection_closed_by_turbops = True
+        try:
             if self.connection is not None:
                 self.connection.close()
                 await asyncio.wait_for(self.connection.wait_closed(), max(0.0, deadline - loop.time()))
         except (asyncio.TimeoutError, TimeoutError, OSError, asyncssh.Error):
             if self.connection is not None:
                 self.connection.abort()
-        self._output.clear()
-        self._ahead = 0
 
     @property
     def exit_status(self) -> int | None:

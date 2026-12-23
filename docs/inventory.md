@@ -140,8 +140,7 @@ address other than loopback (`0.0.0.0`, `[::]`, a network address) lets other ma
 before opening such a tunnel. The inventory only checks how a tunnel is written; nothing listens or connects
 until a tunnel is opened.
 
-For now Turbops reads and checks tunnels, and keeps them when it saves a host; opening them, the window of open
-tunnels and their audit record come next (roadmap).
+When they open and close, the Tunnels window and their record: [tunnels.md](tunnels.md).
 
 ## Errors
 
