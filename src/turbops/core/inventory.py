@@ -25,13 +25,17 @@ DEFAULT_PORT = 22
 DEFAULT_CREDENTIAL = "agent:"
 DEFAULT_PROFILE = "default"
 
+MAX_TUNNELS = 16  # per host
+TUNNEL_SIDES = ("local", "remote")  # ssh -L: listen here, reach from the server; ssh -R: listen there, reach from here
+
 SETTINGS = ("user", "port", "credential", "jump")  # what a host can take from a profile
-HOST_KEYS = frozenset({"address", "groups", "profile", "description", *SETTINGS})
+HOST_KEYS = frozenset({"address", "groups", "profile", "description", "tunnels", *SETTINGS})
+TUNNEL_KEYS = frozenset({"name", "side", "listen", "to", "keep", "description"})
 PROFILE_KEYS = frozenset({"description", *SETTINGS})
 GROUP_KEYS = frozenset({"profile", "description"})
 TOP_KEYS = frozenset({"version", "hosts", "groups", "profiles"})
 SECTIONS = ("hosts", "groups", "profiles")
-_KNOWN = TOP_KEYS | HOST_KEYS | PROFILE_KEYS | GROUP_KEYS
+_KNOWN = TOP_KEYS | HOST_KEYS | PROFILE_KEYS | GROUP_KEYS | TUNNEL_KEYS
 
 _ID = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}\Z")
 _LABEL = re.compile(r"(?!-)[A-Za-z0-9-]{1,63}(?<!-)\Z")
@@ -113,6 +117,33 @@ class Group:
 
 
 @dataclass(frozen=True)
+class Tunnel:
+    """A port forwarded through a host's SSH connection, as declared in the inventory (docs/inventory.md).
+
+    ``local`` (ssh -L): Turbops listens on ``listen_host``:``listen_port`` on this machine, and each connection
+    goes to ``to_host``:``to_port`` as the server sees it. ``remote`` (ssh -R): the server listens, and each
+    connection comes to ``to_host``:``to_port`` as this machine sees it. ``keep``: it stays open after the console
+    that opened it closes."""
+
+    name: str
+    side: str
+    listen_host: str
+    listen_port: int
+    to_host: str
+    to_port: int
+    keep: bool = False
+    description: str = ""
+
+    @property
+    def loopback(self) -> bool:
+        """Only this machine (``local``) or only the server itself (``remote``) can connect to it."""
+        return _loopback(self.listen_host)
+
+    def __str__(self) -> str:
+        return f"{_hostport(self.listen_host, self.listen_port)} -> {_hostport(self.to_host, self.to_port)}"
+
+
+@dataclass(frozen=True)
 class Host:
     """A host with its settings resolved. sources tells where each came from: "host", "profile:ID" or "built-in"."""
 
@@ -126,9 +157,11 @@ class Host:
     profile: str | None = None
     description: str = ""
     sources: Mapping[str, str] = field(default_factory=dict, hash=False)
+    tunnels: tuple[Tunnel, ...] = ()
 
     def __post_init__(self):
         object.__setattr__(self, "groups", tuple(self.groups))
+        object.__setattr__(self, "tunnels", tuple(self.tunnels))
         object.__setattr__(self, "sources", _frozen(self.sources))
 
 
@@ -334,6 +367,7 @@ class _Checker:
         member = [g for n, g in enumerate(member, 1) if self.reference(g, groups, f"{where}.groups[{n}]", "group")]
         member = list(dict.fromkeys(member))
         own = self.settings(t, where)
+        tunnels = self.tunnels(t, where)
         profile = self.choose(t, where, member, groups, profiles)
         if address is None:
             return None
@@ -350,7 +384,81 @@ class _Checker:
             self.bad(where, "has no user: set user on the host or in its profile")
             return None
         return Host(i, address, values["port"], values["user"], values["credential"], values["jump"] or None,
-                    tuple(member), profile, self.text(t, "description", where) or "", sources)
+                    tuple(member), profile, self.text(t, "description", where) or "", sources, tunnels)
+
+    def tunnels(self, t: dict, where: str) -> tuple[Tunnel, ...]:
+        """``[[hosts.ID.tunnels]]``: each with a name unique on the host, where it listens and where it goes."""
+        if "tunnels" not in t:
+            return ()
+        declared = t["tunnels"]
+        if not isinstance(declared, list) or not all(isinstance(d, dict) for d in declared):
+            self.bad(f"{where}.tunnels", "must be a list of tables: [[hosts.ID.tunnels]]")
+            return ()
+        if len(declared) > MAX_TUNNELS:
+            self.bad(f"{where}.tunnels", f"more than {MAX_TUNNELS} tunnels on one host")
+            return ()
+        out: list[Tunnel] = []
+        names: set[str] = set()
+        listening: set[tuple[str, str, int]] = set()
+        for n, d in enumerate(declared, 1):
+            at = f"{where}.tunnels[{n}]"
+            self.known(d, TUNNEL_KEYS, at)
+            name = self.text(d, "name", at, required=True)
+            if name is not None and not _ID.match(name):
+                self.bad(f"{at}.name", "must be an id: a-z, 0-9, '.', '_', '-', starting with a letter or digit, at most 64")
+                name = None
+            elif name is not None and name in names:
+                self.bad(f"{at}.name", "is the name of another tunnel of this host")
+                name = None
+            side = d.get("side", "local")
+            if side not in TUNNEL_SIDES:
+                self.bad(f"{at}.side", "must be \"local\" (ssh -L) or \"remote\" (ssh -R)")
+                side = None
+            keep = d.get("keep", False)
+            if not isinstance(keep, bool):
+                self.bad(f"{at}.keep", "must be true or false")
+                keep = None
+            listen = self.listen(d, at, side or "local")
+            to = self.destination(d, at)
+            description = self.text(d, "description", at) or ""
+            if None in (name, side, keep, listen, to):
+                continue
+            if (side, *listen) in listening:
+                self.bad(f"{at}.listen", "another tunnel of this host listens there")
+                continue
+            names.add(name)
+            listening.add((side, *listen))
+            out.append(Tunnel(name, side, *listen, *to, keep, description))
+        return tuple(out)
+
+    def listen(self, d: dict, at: str, side: str) -> tuple[str, int] | None:
+        """A port, or ADDRESS:PORT with an IP address or localhost; a port alone listens on loopback only."""
+        if "listen" not in d:
+            self.bad(at, "needs listen")
+            return None
+        value = d["listen"]
+        if type(value) is int:
+            if 0 < value < 65536:
+                return ("127.0.0.1" if side == "local" else "localhost", value)
+            self.bad(f"{at}.listen", "the port must be a whole number from 1 to 65535")
+            return None
+        found = _split(value) if isinstance(value, str) else None
+        if found is None or not (found[0] == "localhost" or _ip(found[0])):
+            self.bad(f"{at}.listen", "must be a port, or ADDRESS:PORT with an IP address or localhost "
+                                     "([ADDRESS]:PORT for IPv6)")
+            return None
+        return found
+
+    def destination(self, d: dict, at: str) -> tuple[str, int] | None:
+        """HOST:PORT, with a host name or an IP address ([ADDRESS]:PORT for IPv6)."""
+        value = self.text(d, "to", at, required=True)
+        if value is None:
+            return None
+        found = _split(value)
+        if found is None or not _address(found[0]):
+            self.bad(f"{at}.to", "must be HOST:PORT, with a host name or an IP address ([ADDRESS]:PORT for IPv6)")
+            return None
+        return found
 
     def choose(self, t: dict, where: str, member: list[str], groups: dict, profiles: dict) -> str | None:
         """The host's own profile; else the one its groups name, if they agree; else "default", if it exists."""
@@ -424,6 +532,43 @@ def _fingerprint(text: str) -> bool:
 
 def _printable(text: str) -> str:
     return "".join(c if c.isprintable() else "?" for c in str(text))
+
+
+def _ip(text: str) -> bool:
+    try:
+        ipaddress.ip_address(text)
+        return True
+    except ValueError:
+        return False
+
+
+def _loopback(host: str) -> bool:
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def _split(text: str) -> tuple[str, int] | None:
+    """HOST:PORT or [IPV6]:PORT, the port from 1 to 65535; None when it is not written so."""
+    if text.startswith("["):
+        host, close, rest = text[1:].partition("]")
+        if not close or not rest.startswith(":") or ":" not in host:
+            return None
+        port = rest[1:]
+    else:
+        host, colon, port = text.rpartition(":")
+        if not colon or ":" in host:
+            return None
+    if not host or not port.isascii() or not port.isdigit() or len(port) > 5 or not 0 < int(port) < 65536:
+        return None
+    return host, int(port)
+
+
+def _hostport(host: str, port: int) -> str:
+    return f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
 
 
 def _address(text: str) -> bool:

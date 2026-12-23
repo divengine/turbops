@@ -49,6 +49,7 @@ with a key file, through `bastion`.
 | | `profile` | A profile id |
 | | `description` | Free text |
 | | `user`, `port`, `credential`, `jump` | As in a profile, for this host only |
+| | `tunnels` | Ports forwarded through its connection, `[[hosts.ID.tunnels]]` (below) |
 | `[profiles.ID]` | `user` | The remote user |
 | | `port` | 1 to 65535 |
 | | `credential` | Where the key is (below) |
@@ -93,6 +94,54 @@ A credential says where the key is, never what it is:
 
 The inventory only checks how a credential is written. Nothing asks the agent,
 opens the file or reads the keyring until a connection is made.
+
+## Tunnels
+
+A host can declare ports forwarded through its SSH connection, as `ssh -L` and `ssh -R` do. They are declared
+here, one `[[hosts.ID.tunnels]]` table each, and only on hosts:
+
+```toml
+version = 1
+
+[hosts.db1]
+address = "db1.example.test"
+user = "ops"
+
+[[hosts.db1.tunnels]]
+name = "postgres"
+listen = 15432                 # on this machine, loopback only: 127.0.0.1:15432
+to = "localhost:5432"          # as db1 sees it
+
+[[hosts.db1.tunnels]]
+name = "odoo"
+listen = "127.0.0.1:18069"
+to = "10.0.0.7:8069"           # a machine db1 reaches
+keep = true
+
+[[hosts.db1.tunnels]]
+name = "preview"
+side = "remote"                # db1 listens, this machine answers
+listen = 8080                  # on db1, loopback only
+to = "localhost:3000"          # as this machine sees it
+description = "the server reaches this machine's port 3000"
+```
+
+| Key | Meaning |
+|---|---|
+| `name` | Required. An id, unique among the host's tunnels |
+| `side` | `local` (the default, `ssh -L`): this machine listens, and each connection goes on from the server. `remote` (`ssh -R`): the server listens, and each connection comes back to this machine |
+| `listen` | Required. A port, or `ADDRESS:PORT` with an IP address or `localhost` (`[ADDRESS]:PORT` for IPv6). A port alone listens on loopback only: `127.0.0.1` here, `localhost` on the server |
+| `to` | Required. `HOST:PORT`, with a host name or an IP address, as the other side sees it |
+| `keep` | `true`: the tunnel stays open after the console that opened it closes, until it is closed or Turbops exits. The default is `false` |
+| `description` | Free text |
+
+A host has at most 16 tunnels, and two of them cannot listen at the same place on the same side. Listening on an
+address other than loopback (`0.0.0.0`, `[::]`, a network address) lets other machines connect: Turbops asks
+before opening such a tunnel. The inventory only checks how a tunnel is written; nothing listens or connects
+until a tunnel is opened.
+
+For now Turbops reads and checks tunnels, and keeps them when it saves a host; opening them, the window of open
+tunnels and their audit record come next (roadmap).
 
 ## Errors
 
@@ -140,4 +189,5 @@ The desktop's server dialog adds, edits and removes hosts (roadmap step S2). It 
 - **Inherited values stay inherited.** A user, port or credential a host takes from its profile or the built-in
   value is not written on the host unless you change it in the dialog.
 - The dialog edits name, address, port, user, authentication (the SSH agent, or a key file's path) and
-  description. Groups, profiles and jump hosts are edited in the file.
+  description. Groups, profiles, jump hosts and tunnels are edited in the file, and kept when the dialog saves
+  the host: a host's tunnels are written after it, as `[[hosts.ID.tunnels]]`.
