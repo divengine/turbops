@@ -68,6 +68,10 @@ Servers > Reload reads the inventory again after you edit it by hand.
 Servers > Tunnels lists the open tunnels with their traffic and closes them; a server's tunnels open with its
 console ([tunnels.md](tunnels.md)).
 
+Servers > Health opens a window with the server's health, only read: the one selected in the list, or the one
+whose console is on top. Refresh reads it again; Every reads it by itself every 30 seconds, minute or 5
+minutes ([health.md](health.md)).
+
 ## The server list's place
 
 Window > Dock list keeps the server list against the left edge, as tall as the desktop, 40 columns wide the

@@ -275,7 +275,8 @@ def size(kib: int) -> str:
         if value < 1024 or unit == "PiB":
             break
         value /= 1024
-    return f"{value:.0f} {unit}" if unit == "KiB" or value >= 100 else f"{value:.1f} {unit}"
+    text = f"{value:.0f}" if unit == "KiB" or value >= 100 else f"{value:.1f}".removesuffix(".0")
+    return f"{text} {unit}"
 
 
 def clean(text: str) -> str:
