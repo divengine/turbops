@@ -27,9 +27,10 @@ DEFAULT_PROFILE = "default"
 
 MAX_TUNNELS = 16  # per host
 TUNNEL_SIDES = ("local", "remote")  # ssh -L: listen here, reach from the server; ssh -R: listen there, reach from here
+MAX_TLS = 16  # certificates the health panel looks at, per host
 
 SETTINGS = ("user", "port", "credential", "jump")  # what a host can take from a profile
-HOST_KEYS = frozenset({"address", "groups", "profile", "description", "tunnels", *SETTINGS})
+HOST_KEYS = frozenset({"address", "groups", "profile", "description", "tunnels", "tls", *SETTINGS})
 TUNNEL_KEYS = frozenset({"name", "side", "listen", "to", "keep", "description"})
 PROFILE_KEYS = frozenset({"description", *SETTINGS})
 GROUP_KEYS = frozenset({"profile", "description"})
@@ -144,6 +145,18 @@ class Tunnel:
 
 
 @dataclass(frozen=True)
+class TlsTarget:
+    """A TLS service whose certificate the health panel looks at, from the server (docs/health.md): ``name``:
+    ``port``, or the server's own ``port`` when ``name`` is empty."""
+
+    name: str
+    port: int
+
+    def __str__(self) -> str:
+        return _hostport(self.name, self.port) if self.name else str(self.port)
+
+
+@dataclass(frozen=True)
 class Host:
     """A host with its settings resolved. sources tells where each came from: "host", "profile:ID" or "built-in"."""
 
@@ -158,10 +171,12 @@ class Host:
     description: str = ""
     sources: Mapping[str, str] = field(default_factory=dict, hash=False)
     tunnels: tuple[Tunnel, ...] = ()
+    tls: tuple[TlsTarget, ...] = ()
 
     def __post_init__(self):
         object.__setattr__(self, "groups", tuple(self.groups))
         object.__setattr__(self, "tunnels", tuple(self.tunnels))
+        object.__setattr__(self, "tls", tuple(self.tls))
         object.__setattr__(self, "sources", _frozen(self.sources))
 
 
@@ -368,6 +383,7 @@ class _Checker:
         member = list(dict.fromkeys(member))
         own = self.settings(t, where)
         tunnels = self.tunnels(t, where)
+        tls = self.tls(t, where)
         profile = self.choose(t, where, member, groups, profiles)
         if address is None:
             return None
@@ -384,7 +400,7 @@ class _Checker:
             self.bad(where, "has no user: set user on the host or in its profile")
             return None
         return Host(i, address, values["port"], values["user"], values["credential"], values["jump"] or None,
-                    tuple(member), profile, self.text(t, "description", where) or "", sources, tunnels)
+                    tuple(member), profile, self.text(t, "description", where) or "", sources, tunnels, tls)
 
     def tunnels(self, t: dict, where: str) -> tuple[Tunnel, ...]:
         """``[[hosts.ID.tunnels]]``: each with a name unique on the host, where it listens and where it goes."""
@@ -429,6 +445,38 @@ class _Checker:
             names.add(name)
             listening.add((side, *listen))
             out.append(Tunnel(name, side, *listen, *to, keep, description))
+        return tuple(out)
+
+    def tls(self, t: dict, where: str) -> tuple[TlsTarget, ...]:
+        """``tls``: a list of ports on the server itself, or HOST:PORT, each once."""
+        if "tls" not in t:
+            return ()
+        declared = t["tls"]
+        if not isinstance(declared, list):
+            self.bad(f"{where}.tls", "must be a list of ports or HOST:PORT")
+            return ()
+        if len(declared) > MAX_TLS:
+            self.bad(f"{where}.tls", f"more than {MAX_TLS} on one host")
+            return ()
+        out: list[TlsTarget] = []
+        for n, value in enumerate(declared, 1):
+            at = f"{where}.tls[{n}]"
+            if type(value) is int:
+                if not 0 < value < 65536:
+                    self.bad(at, "the port must be a whole number from 1 to 65535")
+                    continue
+                target = TlsTarget("", value)
+            else:
+                found = _split(value) if isinstance(value, str) else None
+                if found is None or not _address(found[0]):
+                    self.bad(at, "must be a port, or HOST:PORT with a host name or an IP address "
+                                 "([ADDRESS]:PORT for IPv6)")
+                    continue
+                target = TlsTarget(*found)
+            if target in out:
+                self.bad(at, "is in the list twice")
+                continue
+            out.append(target)
         return tuple(out)
 
     def listen(self, d: dict, at: str, side: str) -> tuple[str, int] | None:

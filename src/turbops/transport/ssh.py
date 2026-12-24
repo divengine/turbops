@@ -1,12 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """SSH through AsyncSSH: the key a server shows, without logging in (docs/hostkeys.md), and a shell on a server
-as a channel for TurboFrame's console (docs/console.md)."""
+as a channel for TurboFrame's console (docs/console.md), and commands run without one (docs/health.md)."""
 from __future__ import annotations
 
 import asyncio
+import shlex
 import warnings
 from collections import deque
 from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 with warnings.catch_warnings():  # cryptography warns about DSA when AsyncSSH loads; Turbops never offers DSA
@@ -138,6 +140,128 @@ async def agent_keys(fingerprint: str = "", timeout: float = AGENT_TIMEOUT) -> t
     return agent, keys
 
 
+# ---------------------------------------------------------------------------------------------- the login
+async def _login(address: str, port: int, user: str, host_key: bytes, keys: Sequence, timeout: float):
+    """A connection to ``address``:``port`` as ``user``, logged in with ``keys`` only, the server showing
+    ``host_key``. Raises ``NotConnected`` with a fixed text; nothing is left open then."""
+    try:
+        trusted = decode_ssh_public_key(host_key)
+    except (asyncssh.KeyImportError, ValueError):
+        raise NotConnected("The checked host key cannot be used.") from None
+    if not keys:
+        raise NotConnected("There is no key to log in with.")
+    try:
+        return await asyncssh.connect(
+            address, port, username=user, known_hosts=([trusted], [], []), config=None, agent_path=None,
+            agent_forwarding=False, client_keys=list(keys), passphrase=None, ignore_encrypted=True,
+            preferred_auth="publickey", password=None, login_timeout=timeout, connect_timeout=timeout,
+            keepalive_interval=KEEPALIVE, keepalive_count_max=3)
+    except asyncssh.HostKeyNotVerifiable:
+        raise NotConnected("The server showed another host key than the one just checked. Not connected.") from None
+    except asyncssh.PermissionDenied:
+        raise NotConnected(f"The server refused the key for {user}.") from None
+    except (asyncio.TimeoutError, TimeoutError):
+        raise NotConnected(f"No answer within {timeout:g} seconds.") from None
+    except (OSError, asyncssh.Error) as e:
+        raise NotConnected(f"The connection failed ({type(e).__name__}).") from None
+
+
+async def open_connection(address: str, port: int, user: str, host_key: bytes, keys: Sequence,
+                          timeout: float = LOGIN_TIMEOUT):
+    """A connection with no shell, for commands run with ``run`` (the health panel, docs/health.md). The same
+    rules as ``open_shell``: only ``host_key``, only ``keys``, nothing of the user's SSH setup. Close it with
+    ``close_connection``."""
+    return await _login(address, port, user, host_key, keys, timeout)
+
+
+async def close_connection(connection, grace: float = CLOSE_GRACE) -> None:
+    """Close ``connection`` within ``grace`` seconds, then drop it. Never raises."""
+    try:
+        connection.close()
+        await asyncio.wait_for(connection.wait_closed(), grace)
+    except (asyncio.TimeoutError, TimeoutError, OSError, asyncssh.Error):
+        connection.abort()
+
+
+# ---------------------------------------------------------------------------------------------- commands
+RUN_LIMIT = 256 * 1024  # bytes kept of a command's output, on each of stdout and stderr
+
+
+@dataclass(frozen=True)
+class Ran:
+    """What a command gave: its exit status (None when the server sent none), its output cut at ``RUN_LIMIT``
+    bytes each, and whether it was cut or ran out of time. ``failure`` is a fixed text when it could not run."""
+
+    status: int | None
+    stdout: bytes = b""
+    stderr: bytes = b""
+    cut: bool = False
+    timed_out: bool = False
+    failure: str | None = None
+
+
+class _Collector(asyncssh.SSHClientSession):
+    def __init__(self, limit: int) -> None:
+        self.limit = limit
+        self.out = {None: bytearray(), asyncssh.EXTENDED_DATA_STDERR: bytearray()}
+        self.cut = False
+        self.status: int | None = None
+        self.done = asyncio.get_running_loop().create_future()
+        self.chan = None
+
+    def connection_made(self, chan) -> None:
+        self.chan = chan
+
+    def data_received(self, data, datatype) -> None:
+        kept = self.out.setdefault(datatype, bytearray())
+        room = self.limit - len(kept)
+        if room > 0:
+            kept += data[:room]
+        if len(data) > room:
+            self.cut = True
+            self.chan.close()  # enough: the rest is not read
+
+    def exit_status_received(self, status: int) -> None:
+        self.status = status
+
+    def connection_lost(self, exc) -> None:
+        if not self.done.done():
+            self.done.set_result(exc)
+
+
+async def run(connection, argv: Sequence[str], timeout: float, limit: int = RUN_LIMIT) -> Ran:
+    """Run ``argv`` on the server through ``connection``, without a terminal and with no input, within
+    ``timeout`` seconds. The command line is ``argv`` quoted for a POSIX shell, here and nowhere else. Never
+    raises for the command or the connection: what went wrong is in the result."""
+    command = shlex.join(argv)
+    collector = _Collector(limit)
+    try:
+        chan, _ = await asyncio.wait_for(
+            connection.create_session(lambda: collector, command, encoding=None, request_pty=False), timeout)
+    except asyncssh.ChannelOpenError:
+        return Ran(None, failure="The server refused to run a command.")
+    except (asyncio.TimeoutError, TimeoutError):
+        return Ran(None, timed_out=True)
+    except (OSError, asyncssh.Error) as e:
+        return Ran(None, failure=f"The connection failed ({type(e).__name__}).")
+    try:
+        chan.write_eof()  # no input
+    except (OSError, asyncssh.Error):
+        pass  # it already ended
+    try:
+        lost = await asyncio.wait_for(asyncio.shield(collector.done), timeout)
+    except (asyncio.TimeoutError, TimeoutError):
+        chan.close()
+        return Ran(collector.status, bytes(collector.out[None]),
+                   bytes(collector.out[asyncssh.EXTENDED_DATA_STDERR]), collector.cut, timed_out=True)
+    except BaseException:
+        chan.close()
+        raise
+    failure = "The connection was lost." if lost is not None and not collector.cut else None
+    return Ran(collector.status, bytes(collector.out[None]), bytes(collector.out[asyncssh.EXTENDED_DATA_STDERR]),
+               collector.cut, failure=failure)
+
+
 # ---------------------------------------------------------------------------------------------- the shell
 async def open_shell(address: str, port: int, user: str, host_key: bytes, keys: Sequence, cols: int, rows: int,
                      timeout: float = LOGIN_TIMEOUT) -> SshChannel:
@@ -146,29 +270,12 @@ async def open_shell(address: str, port: int, user: str, host_key: bytes, keys: 
     The server must show ``host_key``, the key checked against known_hosts just before (docs/hostkeys.md): any
     other key ends the connection before logging in. Nothing of the user's SSH setup is read: no
     ``~/.ssh/config``, no default key files, no known_hosts of its own, no password, no agent forwarding."""
-    try:
-        trusted = decode_ssh_public_key(host_key)
-    except (asyncssh.KeyImportError, ValueError):
-        raise NotConnected("The checked host key cannot be used.") from None
-    if not keys:
-        raise NotConnected("There is no key to log in with.")
+    connection = await _login(address, port, user, host_key, keys, timeout)
     channel = SshChannel()
-    connection = None
     try:
-        connection = await asyncssh.connect(
-            address, port, username=user, known_hosts=([trusted], [], []), config=None, agent_path=None,
-            agent_forwarding=False, client_keys=list(keys), passphrase=None, ignore_encrypted=True,
-            preferred_auth="publickey", password=None, login_timeout=timeout, connect_timeout=timeout,
-            keepalive_interval=KEEPALIVE, keepalive_count_max=3)
         await asyncio.wait_for(  # after the login: the shell and its terminal, in bounded time too
             connection.create_session(lambda: channel.session, request_pty="force", term_type=TERM,
                                       term_size=(cols, rows), encoding=None, window=MAX_AHEAD), timeout)
-    except asyncssh.HostKeyNotVerifiable:
-        _drop(connection)
-        raise NotConnected("The server showed another host key than the one just checked. Not connected.") from None
-    except asyncssh.PermissionDenied:
-        _drop(connection)
-        raise NotConnected(f"The server refused the key for {user}.") from None
     except asyncssh.ChannelOpenError:
         _drop(connection)
         raise NotConnected("The server refused to open a shell.") from None
