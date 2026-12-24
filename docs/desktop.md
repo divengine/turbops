@@ -42,6 +42,9 @@ in TurboFrame's cyan palette (since TurboFrame 0.5.0): in the default theme blac
 while active, the selected server cyan on black while the list has the focus. Every theme draws the palette in
 its own colours.
 
+Under `NO_COLOR` (since TurboFrame 0.7.0), a desktop with no theme kept starts in phosphor-white, black and
+greys; a theme chosen in Options > Colors still wins.
+
 ## Keys
 
 | Key | Does |
