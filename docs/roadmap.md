@@ -55,6 +55,8 @@ The prototype in `prototypes/` stays until what replaces it passes its acceptanc
 |---|---|
 | T1 | Tunnels declared per host in the inventory (`ssh -L`, `ssh -R`), checked, kept when a host is saved ([inventory.md](inventory.md)). Done |
 | T2 | Tunnels opened through the host's connection; a window with the open ones, their traffic and a way to close each; loopback by default, another address only after a question; a tunnel outlives its console only with `keep`; all closed on exit; each one in the audit record ([tunnels.md](tunnels.md)). Done |
+| T3 | The health panel's reading: fixed standard commands run over SSH without a terminal, what they print read for Debian/Ubuntu and RHEL, a missing command "not available" and one not permitted "not permitted", certificates of the TLS services the inventory lists ([health.md](health.md)) |
+| T4 | The health panel: a window per server, on its console's connection or one of its own, refreshed on demand or at an interval ([health.md](health.md)) |
 
 ## Decided
 

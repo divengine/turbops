@@ -50,6 +50,7 @@ with a key file, through `bastion`.
 | | `description` | Free text |
 | | `user`, `port`, `credential`, `jump` | As in a profile, for this host only |
 | | `tunnels` | Ports forwarded through its connection, `[[hosts.ID.tunnels]]` (below) |
+| | `tls` | TLS services whose certificates the health panel looks at (below) |
 | `[profiles.ID]` | `user` | The remote user |
 | | `port` | 1 to 65535 |
 | | `credential` | Where the key is (below) |
@@ -141,6 +142,22 @@ before opening such a tunnel. The inventory only checks how a tunnel is written;
 until a tunnel is opened.
 
 When they open and close, the Tunnels window and their record: [tunnels.md](tunnels.md).
+
+## Certificates to look at
+
+`tls` lists the TLS services whose certificates the [health panel](health.md) looks at, from the server
+itself:
+
+```toml
+[hosts.web1]
+address = "web1.example.test"
+user = "ops"
+tls = [443, "mail.example.test:993"]
+```
+
+A port alone is the server's own: it is asked on `localhost`, with the host's address as the name, so a server
+with several sites answers for that one. `HOST:PORT` (`[ADDRESS]:PORT` for IPv6) is asked as the server reaches
+it, with that name. A host lists at most 16, each once.
 
 ## Errors
 
