@@ -30,7 +30,8 @@ from turbops.core.editing import change, put_host, remove_host
 from turbops.core.home import Home
 from turbops.core.inventory import Host, Inventory, InventoryError, load
 from turbops.core.settings import Settings
-from turbops.desktop import console, trust, tunnels
+from turbops.desktop import console, health, trust, tunnels
+from turbops.desktop.health import CM_HEALTH, CM_HEALTH_EVERY, CM_HEALTH_REFRESH
 from turbops.desktop.tunnels import CM_CLOSE_TUNNEL, CM_TUNNELS
 from turbops.desktop.servers import Entry, ServerDialog, fields
 
@@ -50,7 +51,8 @@ CM_COLORS = Command.USER + 13
 CM_CASCADE = Command.USER + 14
 CM_DOCK = Command.USER + 15
 COMMANDS = (CM_SERVERS, CM_RELOAD, CM_TILE, CM_NEXT, CM_CLOSE, CM_KEYS, CM_ABOUT, CM_ADD, CM_EDIT, CM_REMOVE,
-            CM_CHECK_KEY, CM_CONNECT, CM_COLORS, CM_CASCADE, CM_DOCK, CM_TUNNELS, CM_CLOSE_TUNNEL)
+            CM_CHECK_KEY, CM_CONNECT, CM_COLORS, CM_CASCADE, CM_DOCK, CM_TUNNELS, CM_CLOSE_TUNNEL, CM_HEALTH,
+            CM_HEALTH_REFRESH, CM_HEALTH_EVERY)
 check_commands(COMMANDS)
 
 KEYS = """F10 opens the menu. Alt+number brings that window up; F6 the next one; Alt+0 lists the windows (type to filter).
@@ -59,6 +61,8 @@ In the server list: Enter connects to the selected server in a new console windo
 F4 edits the selected one, Delete removes it. Alt+L opens a local console: a shell on this machine.
 Servers > Check host key asks the selected server for its key and compares it with known_hosts.
 A server's tunnels open with its console; Servers > Tunnels lists them with their traffic, Delete closes one.
+Servers > Health shows the selected server's load, memory, disks, failed units, journal errors, containers and
+certificates, only read; Refresh reads them again, Every reads them by itself.
 
 In a console every key goes to the server but Ctrl+], which gives the keyboard back to the desktop (F10, Alt+number)
 until you click the console. Shift+PageUp and Shift+PageDown scroll its history; Shift+drag selects and copies.
@@ -136,6 +140,8 @@ class TurbopsApp(ConsoleMixin, DesktopApp):
         CommandDef(CM_CASCADE, "window.cascade", "C~a~scade", "", "The windows staggered, the one on top in front"),
         CommandDef(CM_DOCK, "window.dock", "~D~ock list", "", "The server list at the left edge, or free again"),
         CommandDef(CM_TUNNELS, "servers.tunnels", "T~u~nnels", "", "The open tunnels, their traffic; close them"),
+        CommandDef(CM_HEALTH, "servers.health", "~H~ealth", "", "The server's load, memory, disks, units, journal, "
+                                                                "containers and certificates; only read"),
     ]
 
     def __init__(self, home: Home) -> None:
@@ -155,7 +161,8 @@ class TurbopsApp(ConsoleMixin, DesktopApp):
             SubMenu("~S~ervers", MenuItem("C~o~nnect", CM_CONNECT, "Enter"), *self.local_items(), Separator(),
                     MenuItem("~A~dd...", CM_ADD, "Ins"), MenuItem("~E~dit...", CM_EDIT, "F4"),
                     MenuItem("Re~m~ove", CM_REMOVE, "Del"), Separator(),
-                    MenuItem("~C~heck host key...", CM_CHECK_KEY), self.menu_item(CM_TUNNELS), Separator(),
+                    MenuItem("~C~heck host key...", CM_CHECK_KEY), self.menu_item(CM_HEALTH),
+                    self.menu_item(CM_TUNNELS), Separator(),
                     MenuItem("~L~ist", CM_SERVERS),
                     MenuItem("~R~eload", CM_RELOAD), Separator(), MenuItem("E~x~it", Command.QUIT, "Alt+X")),
             SubMenu("~W~indow", self.menu_item(CM_WINDOW_LIST), Separator(), MenuItem("~T~ile", CM_TILE),
@@ -260,6 +267,15 @@ class TurbopsApp(ConsoleMixin, DesktopApp):
             tunnels.open_window(self)
         elif command == CM_CLOSE_TUNNEL:
             await tunnels.close_selected(self)
+        elif command == CM_HEALTH:
+            host = self.chosen_host()
+            if host is None:
+                self.hint("Select a server in the list, or bring up its console, first.")
+            else:
+                await health.open_for(self, host)
+        elif command in (CM_HEALTH_REFRESH, CM_HEALTH_EVERY):
+            if window := health.active(self):
+                window.refresh_now() if command == CM_HEALTH_REFRESH else window.next_interval()
         elif command == CM_NEXT:
             self.cycle_windows(forward=True)
         elif command == CM_CLOSE:
@@ -295,6 +311,7 @@ class TurbopsApp(ConsoleMixin, DesktopApp):
             question = f"{' and '.join(parts)} still open. Close them and exit?"
             if await self.run_dialog(confirm("Exit", question)) != Command.YES:
                 return
+        await health.close_all(self)
         await tunnels.close_all(self)  # kept ones too: nothing outlives Turbops
         await console.close_all(self)
         self.keep_place()
@@ -350,6 +367,13 @@ class TurbopsApp(ConsoleMixin, DesktopApp):
             pass
 
     # ------------------------------------------------------------ servers
+    def chosen_host(self) -> Host | None:
+        """The server of the console on top, or else the one selected in the list."""
+        window = self.active_window()
+        if isinstance(window, console.ServerConsole):
+            return window.host
+        return self.servers.selected() if self.servers is not None and self.servers.is_attached else None
+
     def usable(self) -> bool:
         if self.inventory is None:
             self.hint("Fix the inventory file first, then Servers > Reload.")

@@ -4,8 +4,41 @@ A server's state at a glance, read over SSH with standard commands and nothing i
 nothing on the server changes, nothing runs with sudo, and actions such as restarting a service come later, each
 with a question and a record.
 
-Status: the reading is done (step T3 in the [roadmap](roadmap.md)); the window that shows it is the next step
-(T4).
+Steps T3 and T4 in the [roadmap](roadmap.md).
+
+## The window
+
+Servers > Health opens it for the server selected in the list, or for the one whose console is on top. One
+window per server: asked again, the open one comes up.
+
+```
+ Health: web1
+ ops@web1.example.test: needs attention. Read at 14:02:10, on demand.
+   Load: 0.42 0.51 0.48 on 4 CPUs
+   Memory: 2.1 GiB available of 3.8 GiB (55%)
+       swap: 12 MiB used of 1 GiB
+!! Disks: 2 file systems
+!!     /: 96% used, 1.6 GiB free of 39.2 GiB
+       /srv: 40% used, 59 GiB free of 98.3 GiB
+   Failed units: none
+!  Errors in the journal (last 20, this boot): 2 shown
+!      2026-12-24T09:12:01+0000 web1 kernel: EXT4-fs warning (device sda1)
+!      2026-12-24T10:40:22+0000 web1 sshd[812]: error: kex_exchange_identification
+   Containers: docker: 1 of 1 running
+       web: Up 3 days (healthy) (nginx:1.27)
+   Certificates: 1 looked at
+       443: ends on 2027-03-01, in 67 days
+ [ Refresh ]  [ Every: on demand ]
+```
+
+`!` is worth a look and `!!` needs attention, so the panel reads the same without colour. Refresh reads it again;
+Every changes how often it reads by itself: on demand, every 30 seconds, every minute, every 5 minutes.
+
+**Its connection.** With the server's console open, the panel reads on that console's connection and holds it:
+closing the console leaves the connection open until the panel closes too. Without a console, the panel
+connects on its own, with no shell, after the same host key check and credential as a console
+([hostkeys.md](hostkeys.md), [console.md](console.md)); that connection closes with the window. When the
+connection ends, the panel says so and reads no more: close it and open it again. Exit closes them all.
 
 ## What it reads
 
