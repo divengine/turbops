@@ -270,3 +270,56 @@ def test_the_agent_is_closed_when_it_times_out_or_is_cancelled(monkeypatch):
             await task
         assert agents[1].closed
     asyncio.run(go())
+
+
+class Jump(Server):
+    def connection_requested(self, dest_host, dest_port, orig_host, orig_port):
+        return True  # forwarding allowed, as AllowTcpForwarding yes
+
+
+def through(check, forwarding=True):
+    """A jump host on one port, and behind it the server with the fake shell on another (both on 127.0.0.1)."""
+    async def go():
+        jump = await asyncssh.listen("127.0.0.1", 0, server_host_keys=[JUMP], server_factory=Jump if forwarding else
+                                     Server)
+        target = await asyncssh.listen("127.0.0.1", 0, server_host_keys=[HOST], server_factory=Server,
+                                       process_factory=fake_shell, encoding="utf-8", line_editor=False)
+        try:
+            await asyncio.wait_for(check(jump.sockets[0].getsockname()[1], target.sockets[0].getsockname()[1]), 30)
+        finally:
+            for server in (jump, target):
+                server.close()
+                await server.wait_closed()
+    asyncio.run(go())
+
+
+JUMP = asyncssh.generate_private_key("ssh-ed25519")
+
+
+def test_a_shell_through_a_jump_host_whose_connection_closes_with_it():
+    async def check(jump_port, port):
+        via = await ssh.open_connection("127.0.0.1", jump_port, "ops", JUMP.public_data, [USER_KEY], timeout=10)
+        assert await ssh.server_key("127.0.0.1", port, timeout=10, via=via) == HOST.public_data
+        with pytest.raises(ssh.NotConnected, match="another host key"):  # the jump host's key is not the server's
+            await ssh.open_shell("127.0.0.1", port, "ops", JUMP.public_data, [USER_KEY], 80, 24, timeout=10, via=via)
+        channel = await ssh.open_shell("127.0.0.1", port, "ops", HOST.public_data, [USER_KEY], 80, 24, timeout=10,
+                                       via=via)
+        await until(channel, "size=(80, 24)")
+        channel.write(b"hello\n")
+        await until(channel, "got hello")
+        await channel.close()
+        await asyncio.wait_for(via.wait_closed(), 5)  # the chain closed with the shell's connection
+    through(check)
+
+
+def test_a_jump_host_that_does_not_forward_is_said_in_fixed_words():
+    async def check(jump_port, port):
+        via = await ssh.open_connection("127.0.0.1", jump_port, "ops", JUMP.public_data, [USER_KEY], timeout=10)
+        try:
+            with pytest.raises(ssh.NotReached, match="did not open the way on"):
+                await ssh.server_key("127.0.0.1", port, timeout=10, via=via)
+            with pytest.raises(ssh.NotConnected, match="did not open the way on"):
+                await ssh.open_connection("127.0.0.1", port, "ops", HOST.public_data, [USER_KEY], timeout=10, via=via)
+        finally:
+            await ssh.close_connection(via)
+    through(check, forwarding=False)

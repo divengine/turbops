@@ -32,6 +32,11 @@ credential = "keyring:turbops/vault"
 USER_KEY = ssh.asyncssh.generate_private_key("ssh-ed25519")
 
 
+class Jump:
+    def __init__(self, address, via):
+        self.address, self.via = address, via
+
+
 class Agent:
     closed = False
 
@@ -48,25 +53,39 @@ def world(tmp_path, monkeypatch):
     home = Home(tmp_path / "t")
     home.prepare()
     home.inventory.write_text(INVENTORY.format(key=key.as_posix()), encoding="utf-8")
-    state = {"checked": [], "opened": [], "channels": [], "agent": Agent(), "refuse": None}
+    state = {"checked": [], "opened": [], "channels": [], "agent": Agent(), "refuse": None, "jumped": [],
+             "closed": [], "refuse_jump": None}
 
-    async def check(app, host):
-        state["checked"].append(host.id)
+    async def check(app, host, via=None, via_id=None):
+        state["checked"].append(host.id if via_id is None else f"{host.id} through {via_id}")
         return K1
+
+    async def open_connection(address, port, user, host_key, keys, timeout=15, via=None):
+        if address == state["refuse_jump"]:
+            raise ssh.NotConnected("The server refused the key for ops.")
+        connection = Jump(address, via)
+        state["jumped"].append(connection)
+        return connection
+
+    async def close_connection(connection, grace=2):
+        state["closed"].append(connection.address)
 
     async def agent_keys(fingerprint=""):
         return state["agent"], ["agent-key"]
 
-    async def open_shell(address, port, user, host_key, keys, cols, rows, timeout=15):
+    async def open_shell(address, port, user, host_key, keys, cols, rows, timeout=15, via=None):
         if state["refuse"]:
             raise ssh.NotConnected(state["refuse"])
         state["opened"].append((address, port, user, host_key, list(keys), (cols, rows)))
+        state["via"] = via
         channel = FakeChannel()
         state["channels"].append(channel)
         return channel
     monkeypatch.setattr(trust, "check", check)
     monkeypatch.setattr(ssh, "agent_keys", agent_keys)
     monkeypatch.setattr(ssh, "open_shell", open_shell)
+    monkeypatch.setattr(ssh, "open_connection", open_connection)
+    monkeypatch.setattr(ssh, "close_connection", close_connection)
     state["home"] = home
     return state
 
@@ -146,7 +165,7 @@ def test_a_refused_shell_says_why_and_leaves_no_window(world):
 
 
 def test_a_failed_host_key_check_stops_before_the_credential(world, monkeypatch):
-    async def refuse(app, host):
+    async def refuse(app, host, via=None, via_id=None):
         return None
     monkeypatch.setattr(trust, "check", refuse)
 
@@ -236,3 +255,85 @@ def test_a_window_that_cannot_be_placed_closes_the_shell(world, monkeypatch):
         assert world["opened"] and world["channels"][0].closed and not console.consoles(app)
         assert app.is_running and "could not be opened" in str(dialogs(app)[0].query_one("Static").render())
     run(world, check)
+
+
+JUMPS = """
+[hosts.inner]
+address = "inner.test"
+user = "ops"
+jump = "web1"
+[hosts.deep]
+address = "deep.test"
+user = "ops"
+jump = "inner"
+[hosts.locked]
+address = "locked.test"
+user = "ops"
+jump = "vault"
+"""
+
+
+@pytest.fixture
+def jumps(world):
+    inventory = world["home"].inventory
+    inventory.write_text(inventory.read_text(encoding="utf-8") + JUMPS, encoding="utf-8")
+    return world
+
+
+def text(app):
+    return str(dialogs(app)[0].query_one("Static").render())
+
+
+def test_a_server_behind_two_jump_hosts_each_checked_and_logged_in_from_here(jumps):
+    async def check(app, pilot):
+        await connect(app, pilot, "deep")
+        assert [w.host.id for w in console.consoles(app)] == ["deep"] and not app.dialog_open()
+    run(jumps, check)
+    assert jumps["checked"] == ["web1", "inner through web1", "deep through inner"]
+    first, second = jumps["jumped"]
+    assert (first.address, first.via, second.address, second.via) == ("web.test", None, "inner.test", first)
+    assert jumps["via"] is second and jumps["opened"][0][:3] == ("deep.test", 22, "ops")
+    assert jumps["agent"].closed and jumps["closed"] == []  # the shell's connection owns the chain now
+
+
+def test_a_jump_host_that_refuses_closes_the_hops_before_it(jumps):
+    jumps["refuse_jump"] = "inner.test"
+
+    async def check(app, pilot):
+        await connect(app, pilot, "deep")
+        assert not console.consoles(app)
+        assert "inner: ops@inner.test:22 (through web1)" in text(app) and "refused the key" in text(app)
+    run(jumps, check)
+    assert jumps["checked"] == ["web1", "inner through web1"] and jumps["closed"] == ["web.test"]
+    assert not jumps["opened"]
+
+
+def test_a_refused_shell_behind_a_jump_host_closes_the_jump(jumps):
+    jumps["refuse"] = "The server refused to open a shell."
+
+    async def check(app, pilot):
+        await connect(app, pilot, "inner")
+        assert not console.consoles(app) and "(through web1)" in text(app)
+    run(jumps, check)
+    assert jumps["closed"] == ["web.test"]
+
+
+def test_keyring_on_a_jump_host_is_refused_before_asking_any_server(jumps):
+    async def check(app, pilot):
+        await connect(app, pilot, "locked")
+        assert "vault" in text(app) and "keyring" in text(app)
+    run(jumps, check)
+    assert jumps["checked"] == [] and jumps["jumped"] == []
+
+
+def test_check_host_key_behind_a_jump_host_goes_through_it_and_closes_it(jumps):
+    from turbops.desktop.app import CM_CHECK_KEY
+
+    async def check(app, pilot):
+        app.servers.list.focus_item([h.id for h in app.servers.hosts].index("inner"))
+        app.run_command(CM_CHECK_KEY)
+        await settle(pilot)
+        assert not console.consoles(app)
+    run(jumps, check)
+    assert jumps["checked"] == ["web1", "inner through web1"] and jumps["closed"] == ["web.test"]
+    assert not jumps["opened"]

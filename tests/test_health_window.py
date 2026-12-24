@@ -47,7 +47,7 @@ def answers(argv):
 def server(world, monkeypatch):  # noqa: F811
     world["connections"], world["closed"], world["ran"], world["channels"] = [], [], [], []
 
-    async def open_connection(address, port, user, host_key, keys, timeout=15):
+    async def open_connection(address, port, user, host_key, keys, timeout=15, via=None):
         if world["refuse"]:
             raise ssh.NotConnected(world["refuse"])
         world["opened"].append((address, port, user, host_key, list(keys)))
@@ -63,7 +63,7 @@ def server(world, monkeypatch):  # noqa: F811
         world["ran"].append((connection, tuple(argv)))
         return answers(argv)
 
-    async def open_shell(address, port, user, host_key, keys, cols, rows, timeout=15):
+    async def open_shell(address, port, user, host_key, keys, cols, rows, timeout=15, via=None):
         channel = TunnelChannel()
         world["channels"].append(channel)
         return channel

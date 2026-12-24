@@ -53,8 +53,8 @@ Use a fresh folder, so nothing from earlier runs counts: `turbops --home /tmp/tu
 
 ## Refusals
 
-21. A server with `jump = "..."` or `credential = "keyring:..."` (edit `hosts.toml` by hand, then Servers >
-    Reload) is refused, saying why.
+21. A server with `credential = "keyring:..."` (edit `hosts.toml` by hand, then Servers > Reload) is refused,
+    saying why. (Jump hosts were refused here too until C1.)
 22. With no SSH agent running, a server using the agent says so and opens no window.
 
 ## Afterwards

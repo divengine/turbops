@@ -12,7 +12,6 @@ from textual.widgets import Static
 from textual_vision.button import Button
 from textual_vision.constants import Command
 from textual_vision.list_box import ListBox
-from turboframe.ui.dialogs import information
 from turboframe.ui.windows import TVWindow
 
 from turbops.core import health
@@ -183,33 +182,15 @@ def _show(app, window: HealthWindow) -> HealthWindow:
 
 
 async def _connect(app, host: Host):
-    """A connection to ``host`` with no shell, or None after saying why not."""
-    from turbops.desktop import console, trust
-    from turbops.transport.ssh import NotConnected, open_connection
+    """A connection to ``host`` with no shell, through its jump hosts if it has any, or None after saying why
+    not."""
+    from turbops.desktop import console
+    from turbops.transport.ssh import open_connection
 
-    if host.credential.kind == "keyring":
-        await console.keys(app, host)  # says why not
-        return None
-    blob = await trust.check(app, host)
-    if blob is None:
-        return None
-    found = await console.keys(app, host)
-    if found is None:
-        return None
-    agent, login = found
-    try:
-        with app.busy(f"Connecting to {host.id}"):
-            connection = await open_connection(host.address, host.port, host.user, blob, login)
-    except NotConnected as e:
-        connection, problem = None, str(e)
-    finally:
-        login = None
-        if agent is not None:
-            agent.close()  # connected or not: the agent is let go before anything else
-    if connection is None:
-        await app.run_dialog(information("Not connected", f"{host.id}: {host.user}@{host.address}:{host.port}\n"
-                                                          f"{problem}"))
-    return connection
+    def connection(hop, blob, login, via):
+        return open_connection(hop.address, hop.port, hop.user, blob, login, via=via)
+
+    return await console.reach(app, host, connection)
 
 
 async def close_all(app) -> None:

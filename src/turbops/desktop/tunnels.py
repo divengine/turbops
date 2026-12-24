@@ -19,6 +19,7 @@ from turboframe.ui.windows import TVWindow
 from turbops import __version__
 from turbops.core.audit import Audit, AuditError
 from turbops.core.inventory import Host, Tunnel
+from turbops.desktop import trust
 from turbops.transport.tunnels import OpenTunnel, TunnelError, open_tunnel
 
 CM_TUNNELS = Command.USER + 16
@@ -75,7 +76,7 @@ async def open_for(app, host: Host, channel, console) -> list[OpenTunnel]:
     for tunnel in host.tunnels:
         try:
             record = audit.start("tunnel.open", host=host.id, port=host.port, parameters=parameters(tunnel),
-                                 inventory=digest)
+                                 inventory=digest, jumps=trust.jumps(app, host))
         except AuditError:
             problems.append(f"{tunnel.name}: not opened, its audit record could not be written.")
             continue

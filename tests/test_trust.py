@@ -30,7 +30,7 @@ def home(tmp_path, monkeypatch):
     h.inventory.write_text(INVENTORY, encoding="utf-8")
     user = tmp_path / "ssh_known_hosts"
     monkeypatch.setattr(Home, "user_known_hosts", staticmethod(lambda: user))
-    async def fetch(app, host):
+    async def fetch(app, host, via=None, via_id=None):
         return K1
     monkeypatch.setattr(trust, "fetch", fetch)
     object.__setattr__(h, "user_file", user)  # a test's note on a frozen dataclass
@@ -108,17 +108,23 @@ def test_a_changed_key_stops_and_saves_nothing(home):
     assert home.user_file.read_bytes() == before and not home.known_hosts.exists()
 
 
-def test_a_jump_host_is_not_checked_yet(home, monkeypatch):
-    called = []
-    async def fetch(app, host):
-        called.append(host)
-        return K1
-    monkeypatch.setattr(trust, "fetch", fetch)
+def test_a_key_behind_a_jump_host_is_trusted_with_its_jump_in_the_record(home):
     async def check(app, pilot):
-        await select(app, pilot, "inner")
-        assert app.dialog_open()
+        inner = app.inventory.hosts["inner"]
+        assert trust.jumps(app, inner) == ("web1",) and trust.jumps(app, app.inventory.hosts["web1"]) == ()
+        worker = app.run_worker(trust.check(app, inner, object(), "web1"))
+        await settle(pilot)
+        (d,) = dialogs(app, TrustDialog)
+        assert "inner: inner.test:22 (through web1)" in d.text
+        await pilot.press("y", "e", "s", "enter")
+        await settle(pilot)
+        await worker.wait()
+        assert worker.result == K1
     run(home, check)
-    assert called == []
+    assert home.known_hosts.read_text().startswith("inner.test ssh-ed25519 ")  # under its own address
+    (record,) = Audit(home.database, "x").records()
+    assert (record.operation, record.host, record.jumps, record.result) == ("host.trust", "inner", ("web1",),
+                                                                            "success")
 
 
 def test_texts_name_the_state_and_unreadable_lines():

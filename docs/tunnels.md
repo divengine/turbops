@@ -45,5 +45,4 @@ cannot be written is not opened. The fields, results and reasons are in [audit.m
 
 - Tunnels opened or closed by hand, without a console, or added from the desktop: they are declared in the
   inventory file.
-- Through jump hosts: a host with a jump is refused before connecting, as its console is.
 - Dynamic forwarding (`ssh -D`, SOCKS) and Unix sockets.

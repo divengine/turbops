@@ -48,8 +48,9 @@ created on the first start ([desktop.md](desktop.md)): `~/.config/turbops` on Li
 Windows, or `turbops --home FOLDER`. Your servers go in `hosts.toml` there.
 
 Logging in: the SSH agent (on Linux `ssh-agent`; on Windows the OpenSSH Authentication Agent service) or a
-key file; a locked key file's passphrase is asked each time and never kept. Passwords,
-`keyring:` credentials and jump hosts are not supported yet ([roadmap.md](roadmap.md)). Pageant is not
+key file; a locked key file's passphrase is asked each time and never kept. A server behind jump hosts is
+reached through them, each hop checked and logged in to from here. Passwords and
+`keyring:` credentials are not supported yet ([roadmap.md](roadmap.md)). Pageant is not
 supported: AsyncSSH reaches it only through pywin32, which the Windows executable does not carry.
 
 ## From source

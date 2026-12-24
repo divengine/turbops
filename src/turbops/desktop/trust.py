@@ -36,12 +36,12 @@ def unreadable_text(lines: tuple[Unreadable, ...], most: int = 3) -> str:
     return f"Lines of known_hosts not used ({len(lines)}): " + "; ".join(shown) + more + "."
 
 
-def blocked_text(host: Host, verdict: Verdict) -> str:
+def blocked_text(host: Host, verdict: Verdict, via_id: str | None = None) -> str:
     why = WHY[verdict.state]
     if verdict.state == State.CHANGED and verdict.other_type:
         why = ("The server is known with keys of other types, and shows a " + verdict.key_type + " key. Turbops "
                "does not accept a new type without checking it first.")
-    lines = [f"{host.id}: {host.address}:{host.port}", f"Not connected: the host key is {verdict.state.value}.", why,
+    lines = [where(host, via_id), f"Not connected: the host key is {verdict.state.value}.", why,
              f"Shown: {verdict.key_type} {verdict.fingerprint}"]
     if verdict.unreadable:
         lines.append(unreadable_text(verdict.unreadable))
@@ -57,9 +57,9 @@ class TrustDialog(TVDialog):
     TrustDialog InputLine { width: 12; }
     """
 
-    def __init__(self, host: Host, verdict: Verdict) -> None:
+    def __init__(self, host: Host, verdict: Verdict, via_id: str | None = None) -> None:
         super().__init__(title="Unknown server key")
-        lines = [f"{host.id}: {host.address}:{host.port}",
+        lines = [where(host, via_id),
                  "Turbops has never seen this server's key.", "",
                  f"  {verdict.key_type}", f"  {verdict.fingerprint}", "",
                  "Compare it with the fingerprint you got another way: on the server, "
@@ -98,26 +98,42 @@ def files(app) -> tuple[list[hostkeys.Entry], list[Unreadable]]:
     return entries, unreadable
 
 
-async def fetch(app, host: Host) -> bytes | None:
-    """The key the server shows, or None after saying why it could not be had."""
+def jumps(app, host: Host) -> tuple[str, ...]:
+    """The ids of the jump hosts ``host`` is reached through, first first; () when it is reached directly."""
+    inventory = getattr(app, "inventory", None)
+    if not host.jump or inventory is None:
+        return ()
+    try:
+        return tuple(h.id for h in inventory.chain(host.id)[:-1])
+    except (KeyError, ValueError):
+        return ()
+
+
+def where(host: Host, via: str | None = None) -> str:
+    """``host`` as the dialogs name it: its id and address, and the jump host it is reached through."""
+    return f"{host.id}: {host.address}:{host.port}" + (f" (through {via})" if via else "")
+
+
+async def fetch(app, host: Host, via=None, via_id: str | None = None) -> bytes | None:
+    """The key the server shows, reached directly or through ``via`` (the connection to the jump host
+    ``via_id``), or None after saying why it could not be had."""
     from turbops.transport.ssh import NotReached, server_key  # AsyncSSH loads only when needed
 
     entries, _ = files(app)
     try:
         with app.busy(f"Asking {host.id} for its key"):
-            return await server_key(host.address, host.port, hostkeys.known_types(entries, host.address, host.port))
+            return await server_key(host.address, host.port, hostkeys.known_types(entries, host.address, host.port),
+                                    via=via)
     except NotReached as e:
-        await app.run_dialog(information("Not reached", f"{host.id}: {host.address}:{host.port}\n{e}"))
+        await app.run_dialog(information("Not reached", f"{where(host, via_id)}\n{e}"))
         return None
 
 
-async def check(app, host: Host) -> bytes | None:
-    """Check ``host``'s key. Returns the key when it is trusted (now or before), None when it is not."""
-    if host.jump:
-        await app.run_dialog(information("Not yet", f"{host.id} goes through {host.jump}. Jump hosts come in a "
-                                                    "later version of Turbops."))
-        return None
-    blob = await fetch(app, host)
+async def check(app, host: Host, via=None, via_id: str | None = None) -> bytes | None:
+    """Check ``host``'s key, reached directly or through ``via``, the connection to its jump host ``via_id``.
+    Returns the key when it is trusted (now or before), None when it is not. The key is looked up in known_hosts
+    under the host's own address and port, as OpenSSH does behind a jump host."""
+    blob = await fetch(app, host, via, via_id)
     if blob is None:
         return None
     verdict = hostkeys.classify(*files(app), host.address, host.port, blob)
@@ -125,9 +141,9 @@ async def check(app, host: Host) -> bytes | None:
         app.hint(f"{host.id}: the host key matches known_hosts ({verdict.fingerprint}).")
         return blob
     if verdict.state.blocks:
-        await app.run_dialog(information("STOP", blocked_text(host, verdict)))
+        await app.run_dialog(information("STOP", blocked_text(host, verdict, via_id)))
         return None
-    dialog = TrustDialog(host, verdict)
+    dialog = TrustDialog(host, verdict, via_id)
     if await app.run_dialog(dialog) != Command.OK or dialog.value != "yes":
         app.hint("Not trusted. Nothing was saved.")
         return None
@@ -137,7 +153,7 @@ async def check(app, host: Host) -> bytes | None:
         return None
     try:
         complete = hostkeys.trust(Audit(app.home.database, __version__), app.home.known_hosts, host.id, host.address,
-                       host.port, blob, app.inventory.digest if app.inventory else None)
+                                  host.port, blob, app.inventory.digest if app.inventory else None, jumps(app, host))
     except AuditError as e:
         await app.run_dialog(information("Not trusted", f"Nothing was saved: {e}."))
         return None

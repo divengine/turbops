@@ -50,5 +50,5 @@ else, or Cancel, saves nothing. Then, in this order ([audit.md](audit.md)):
 
 ## Not yet
 
-Jump hosts (roadmap step C1): a host with a jump is not checked, and Turbops says so. `~/.ssh/config` is not
-read.
+`~/.ssh/config` is not read. Behind a jump host the key is checked the same way, through the jump host's
+connection ([console.md](console.md), "Jump hosts").

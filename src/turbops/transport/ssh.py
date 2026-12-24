@@ -42,6 +42,10 @@ class NeedsPassphrase(NotConnected):
         super().__init__("The key file needs its passphrase.")
 
 
+ONWARD = ("The jump host did not open the way on: it may not reach the server, or may not allow forwarding "
+          "(AllowTcpForwarding).")
+
+
 class _Recorder(asyncssh.SSHClient):
     """Keeps the key the server showed and refuses it, so nothing is trusted and nobody logs in."""
 
@@ -57,28 +61,32 @@ def algorithms(types: Sequence[str]) -> list[str]:
     return [a for t in types for a in _ALGORITHMS.get(t, (t,))]
 
 
-async def server_key(address: str, port: int, types: Sequence[str] = (), timeout: float = LOGIN_TIMEOUT) -> bytes:
+async def server_key(address: str, port: int, types: Sequence[str] = (), timeout: float = LOGIN_TIMEOUT,
+                     via=None) -> bytes:
     """The public key blob ``address``:``port`` shows. With ``types``, a key of one of those types is asked for
-    first (the ones known_hosts trusts for it); if the server has none, whatever it shows."""
+    first (the ones known_hosts trusts for it); if the server has none, whatever it shows. With ``via``, a
+    connection to a jump host, the server is reached through it, as the jump host sees ``address``."""
     try:
-        return await _look(address, port, algorithms(types), timeout)
+        return await _look(address, port, algorithms(types), timeout, via)
     except asyncssh.KeyExchangeFailed:
         if not types:
             raise NotReached("The server and Turbops share no key exchange or host key algorithm.") from None
-    return await _look(address, port, [], timeout)
+    return await _look(address, port, [], timeout, via)
 
 
-async def _look(address: str, port: int, algs: list[str], timeout: float) -> bytes:
+async def _look(address: str, port: int, algs: list[str], timeout: float, via=None) -> bytes:
     seen = _Recorder()
     options = {"server_host_key_algs": algs} if algs else {}
     try:
-        await asyncssh.connect(address, port, username="turbops", client_factory=lambda: seen,
+        await asyncssh.connect(address, port, tunnel=via, username="turbops", client_factory=lambda: seen,
                                known_hosts=([], [], []), config=None, agent_path=None, client_keys=None,
                                login_timeout=timeout, connect_timeout=timeout, **options)
     except asyncssh.HostKeyNotVerifiable:
         pass
     except asyncssh.KeyExchangeFailed:
         raise
+    except asyncssh.ChannelOpenError:
+        raise NotReached(ONWARD) from None
     except (asyncio.TimeoutError, TimeoutError):
         raise NotReached(f"No answer within {timeout:g} seconds.") from None
     except (OSError, asyncssh.Error) as e:
@@ -141,18 +149,35 @@ async def agent_keys(fingerprint: str = "", timeout: float = AGENT_TIMEOUT) -> t
 
 
 # ---------------------------------------------------------------------------------------------- the login
-async def _login(address: str, port: int, user: str, host_key: bytes, keys: Sequence, timeout: float):
+class _Through(asyncssh.SSHClient):
+    """A connection made through a jump host owns the connection to it: when this one ends, for any reason, that
+    one is closed too, and so on down the chain (docs/console.md, "Jump hosts"). It owns it only once logged in:
+    a login that fails leaves the jump host's connection to the caller."""
+
+    def __init__(self) -> None:
+        self.via = None
+
+    def connection_lost(self, exc) -> None:
+        if self.via is not None:
+            self.via.close()
+
+
+async def _login(address: str, port: int, user: str, host_key: bytes, keys: Sequence, timeout: float, via=None):
     """A connection to ``address``:``port`` as ``user``, logged in with ``keys`` only, the server showing
-    ``host_key``. Raises ``NotConnected`` with a fixed text; nothing is left open then."""
+    ``host_key``. With ``via``, through that connection to a jump host, which the new connection then owns.
+    Raises ``NotConnected`` with a fixed text; nothing of its own is left open then, and the caller closes ``via``
+    (closing it twice does no harm)."""
     try:
         trusted = decode_ssh_public_key(host_key)
     except (asyncssh.KeyImportError, ValueError):
         raise NotConnected("The checked host key cannot be used.") from None
     if not keys:
         raise NotConnected("There is no key to log in with.")
+    owner = _Through()
     try:
-        return await asyncssh.connect(
-            address, port, username=user, known_hosts=([trusted], [], []), config=None, agent_path=None,
+        connection = await asyncssh.connect(
+            address, port, tunnel=via, client_factory=lambda: owner, username=user,
+            known_hosts=([trusted], [], []), config=None, agent_path=None,
             agent_forwarding=False, client_keys=list(keys), passphrase=None, ignore_encrypted=True,
             preferred_auth="publickey", password=None, login_timeout=timeout, connect_timeout=timeout,
             keepalive_interval=KEEPALIVE, keepalive_count_max=3)
@@ -160,18 +185,24 @@ async def _login(address: str, port: int, user: str, host_key: bytes, keys: Sequ
         raise NotConnected("The server showed another host key than the one just checked. Not connected.") from None
     except asyncssh.PermissionDenied:
         raise NotConnected(f"The server refused the key for {user}.") from None
+    except asyncssh.ChannelOpenError:
+        raise NotConnected(ONWARD) from None
     except (asyncio.TimeoutError, TimeoutError):
         raise NotConnected(f"No answer within {timeout:g} seconds.") from None
     except (OSError, asyncssh.Error) as e:
         raise NotConnected(f"The connection failed ({type(e).__name__}).") from None
+    owner.via = via
+    if via is not None and connection.is_closed():  # it ended before it was owned
+        via.close()
+    return connection
 
 
 async def open_connection(address: str, port: int, user: str, host_key: bytes, keys: Sequence,
-                          timeout: float = LOGIN_TIMEOUT):
-    """A connection with no shell, for commands run with ``run`` (the health panel, docs/health.md). The same
-    rules as ``open_shell``: only ``host_key``, only ``keys``, nothing of the user's SSH setup. Close it with
-    ``close_connection``."""
-    return await _login(address, port, user, host_key, keys, timeout)
+                          timeout: float = LOGIN_TIMEOUT, via=None):
+    """A connection with no shell: to a jump host, or for commands run with ``run`` (the health panel,
+    docs/health.md). The same rules as ``open_shell``: only ``host_key``, only ``keys``, nothing of the user's SSH
+    setup. Close it with ``close_connection``, which closes the jump hosts it went through too."""
+    return await _login(address, port, user, host_key, keys, timeout, via)
 
 
 async def close_connection(connection, grace: float = CLOSE_GRACE) -> None:
@@ -264,13 +295,14 @@ async def run(connection, argv: Sequence[str], timeout: float, limit: int = RUN_
 
 # ---------------------------------------------------------------------------------------------- the shell
 async def open_shell(address: str, port: int, user: str, host_key: bytes, keys: Sequence, cols: int, rows: int,
-                     timeout: float = LOGIN_TIMEOUT) -> SshChannel:
+                     timeout: float = LOGIN_TIMEOUT, via=None) -> SshChannel:
     """A shell on ``address``:``port`` as ``user``, logging in with ``keys`` only.
 
     The server must show ``host_key``, the key checked against known_hosts just before (docs/hostkeys.md): any
     other key ends the connection before logging in. Nothing of the user's SSH setup is read: no
-    ``~/.ssh/config``, no default key files, no known_hosts of its own, no password, no agent forwarding."""
-    connection = await _login(address, port, user, host_key, keys, timeout)
+    ``~/.ssh/config``, no default key files, no known_hosts of its own, no password, no agent forwarding. With
+    ``via``, through that connection to a jump host, closed with the shell's connection."""
+    connection = await _login(address, port, user, host_key, keys, timeout, via)
     channel = SshChannel()
     try:
         await asyncio.wait_for(  # after the login: the shell and its terminal, in bounded time too
