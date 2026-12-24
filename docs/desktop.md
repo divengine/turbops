@@ -62,6 +62,9 @@ known_hosts: a new key is trusted only when you type `yes` ([hostkeys.md](hostke
 
 Servers > Reload reads the inventory again after you edit it by hand.
 
+Servers > Tunnels lists the open tunnels with their traffic and closes them; a server's tunnels open with its
+console ([tunnels.md](tunnels.md)).
+
 ## The server list's place
 
 Window > Dock list keeps the server list against the left edge, as tall as the desktop, 40 columns wide the

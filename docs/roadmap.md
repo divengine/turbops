@@ -54,7 +54,7 @@ The prototype in `prototypes/` stays until what replaces it passes its acceptanc
 | Step | What |
 |---|---|
 | T1 | Tunnels declared per host in the inventory (`ssh -L`, `ssh -R`), checked, kept when a host is saved ([inventory.md](inventory.md)). Done |
-| T2 | Tunnels opened through the host's connection; a window with the open ones, their traffic and a way to close each; loopback by default, another address only after a question; a tunnel outlives its console only with `keep`; all closed on exit; each one in the audit record |
+| T2 | Tunnels opened through the host's connection; a window with the open ones, their traffic and a way to close each; loopback by default, another address only after a question; a tunnel outlives its console only with `keep`; all closed on exit; each one in the audit record ([tunnels.md](tunnels.md)). Done |
 
 ## Decided
 

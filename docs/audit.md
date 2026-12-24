@@ -37,6 +37,7 @@ type. A new code is a change to this document and its tests.
 | `cancelled_by_user` | none |
 | `connection_lost` | `stage` (`before`, `during` or `after`) |
 | `not_confirmed` | none |
+| `listen_failed` | none |
 | `internal` | none |
 
 **Why not free text:** an error message from a server or a library can contain
@@ -69,6 +70,23 @@ Trusting a host key is the first change Turbops makes, so its record cannot wait
 2. S3 writes the started record, then the `known_hosts` line (atomically), then the result.
    If the first write fails, the key is not trusted.
 3. C7 adds the rest: other operations, `audit list --json`, retention, and the leak test below.
+
+## Tunnels (T2)
+
+Opening a tunnel lets other programs reach through a host, so it is a `change` and is recorded before it opens:
+`tunnel.open`, version 1, with the host, its port and these parameters, each typed: `name` (the tunnel's id),
+`side` (`local` or `remote`), `listen_port` and `to_port` (ports), `loopback` and `keep` (true or false). The
+addresses are not recorded. The record stays started while the tunnel is open and ends when it closes:
+
+| How it ends | Result | Reason |
+|---|---|---|
+| Closed in the Tunnels window, with its console, or on exit | `success` | none |
+| Turbops could not listen, or the server refused to | `failure` | `listen_failed` |
+| The connection to the host was lost | `failure` | `connection_lost`, stage `during` |
+| Another address than loopback, and the question was answered No | `cancelled` | `not_confirmed` |
+
+A tunnel whose started record cannot be written is not opened. A tunnel open when Turbops stopped without
+closing it reads as `unknown`.
 
 ## Which step gives what
 
