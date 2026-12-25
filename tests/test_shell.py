@@ -102,15 +102,17 @@ def test_another_host_key_is_refused_before_logging_in():
     other = asyncssh.generate_private_key("ssh-ed25519")
 
     async def check(port):
-        with pytest.raises(ssh.NotConnected, match="another host key"):
+        with pytest.raises(ssh.NotConnected, match="another host key") as e:
             await shell(port, host_key=other.public_data)
+        assert (e.value.reason, e.value.details) == ("host_key_changed", {})
     serve(check)
 
 
 def test_a_key_the_server_refuses():
     async def check(port):
-        with pytest.raises(ssh.NotConnected, match="refused the key for ops"):
+        with pytest.raises(ssh.NotConnected, match="refused the key for ops") as e:
             await shell(port, keys=[asyncssh.generate_private_key("ssh-ed25519")])
+        assert e.value.reason == "auth_failed"
     serve(check)
 
 
@@ -316,10 +318,74 @@ def test_a_jump_host_that_does_not_forward_is_said_in_fixed_words():
     async def check(jump_port, port):
         via = await ssh.open_connection("127.0.0.1", jump_port, "ops", JUMP.public_data, [USER_KEY], timeout=10)
         try:
-            with pytest.raises(ssh.NotReached, match="did not open the way on"):
+            with pytest.raises(ssh.NotReached, match="did not open the way on") as e:
                 await ssh.server_key("127.0.0.1", port, timeout=10, via=via)
-            with pytest.raises(ssh.NotConnected, match="did not open the way on"):
+            assert e.value.reason == "forwarding_refused"
+            with pytest.raises(ssh.NotConnected, match="did not open the way on") as e:
                 await ssh.open_connection("127.0.0.1", port, "ops", HOST.public_data, [USER_KEY], timeout=10, via=via)
+            assert e.value.reason == "forwarding_refused"
         finally:
             await ssh.close_connection(via)
     through(check, forwarding=False)
+
+
+class Desk:
+    """What connections.start and watch need of the app."""
+
+    def __init__(self, tmp_path):
+        from turbops.core.home import Home
+        from turbops.core.inventory import parse
+
+        self.home = Home(tmp_path / "t")
+        self.home.prepare()
+        self.inventory = parse('version = 1\n[hosts.web1]\naddress = "127.0.0.1"\nuser = "ops"\n')
+        self.hints = []
+
+    def hint(self, text):
+        self.hints.append(text)
+
+
+def test_a_connection_record_ends_closed_or_lost(tmp_path):
+    from turbops.core.audit import Audit
+    from turbops.desktop import connections
+
+    desk = Desk(tmp_path)
+    host = desk.inventory.hosts["web1"]
+
+    async def check(port):
+        for how in ("close", "drop"):
+            record = connections.start(desk, host, ("bastion",), "console")
+            channel = await shell(port)
+            connections.watch(desk, record, channel)
+            await until(channel, "size=")
+            if how == "close":
+                await channel.close()
+            else:
+                channel.write(b"drop\n")
+                while await channel.read():
+                    pass
+            await connections.settle(desk, 5)
+            await channel.close()
+    serve(check)
+    closed, lost = Audit(desk.home.database, "x").records()
+    assert (closed.operation, closed.effect, closed.host, closed.jumps) == ("connection.open", "read", "web1",
+                                                                            ("bastion",))
+    assert closed.parameters == {"purpose": "console", "method": "agent"}
+    assert (closed.result, closed.reason) == ("success", None)
+    assert (lost.result, lost.reason, lost.details) == ("failure", "connection_lost", {"stage": "during"})
+
+
+def test_a_connection_not_opened_records_its_typed_reason_and_an_unwritable_record_only_hints(tmp_path):
+    from turbops.core.audit import Audit
+    from turbops.desktop import connections
+
+    desk = Desk(tmp_path)
+    host = desk.inventory.hosts["web1"]
+    why = connections.Why()
+    why.error(ssh.NotConnected("No answer within 15 seconds.", "timeout", seconds=15))
+    connections.not_opened(connections.start(desk, host, (), "health"), why)
+    (record,) = Audit(desk.home.database, "x").records()
+    assert (record.result, record.reason, record.details) == ("failure", "timeout", {"seconds": 15})
+    desk.home.database.unlink()
+    desk.home.database.mkdir()  # cannot be opened as a database
+    assert connections.start(desk, host, (), "console") is None and "could not be written" in desk.hints[-1]

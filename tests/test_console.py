@@ -56,7 +56,7 @@ def world(tmp_path, monkeypatch):
     state = {"checked": [], "opened": [], "channels": [], "agent": Agent(), "refuse": None, "jumped": [],
              "closed": [], "refuse_jump": None}
 
-    async def check(app, host, via=None, via_id=None):
+    async def check(app, host, via=None, via_id=None, why=None):
         state["checked"].append(host.id if via_id is None else f"{host.id} through {via_id}")
         return K1
 
@@ -74,6 +74,8 @@ def world(tmp_path, monkeypatch):
         return state["agent"], ["agent-key"]
 
     async def open_shell(address, port, user, host_key, keys, cols, rows, timeout=15, via=None):
+        if isinstance(state["refuse"], Exception):
+            raise state["refuse"]
         if state["refuse"]:
             raise ssh.NotConnected(state["refuse"])
         state["opened"].append((address, port, user, host_key, list(keys), (cols, rows)))
@@ -165,7 +167,7 @@ def test_a_refused_shell_says_why_and_leaves_no_window(world):
 
 
 def test_a_failed_host_key_check_stops_before_the_credential(world, monkeypatch):
-    async def refuse(app, host, via=None, via_id=None):
+    async def refuse(app, host, via=None, via_id=None, why=None):
         return None
     monkeypatch.setattr(trust, "check", refuse)
 
@@ -337,3 +339,24 @@ def test_check_host_key_behind_a_jump_host_goes_through_it_and_closes_it(jumps):
     run(jumps, check)
     assert jumps["checked"] == ["web1", "inner through web1"] and jumps["closed"] == ["web.test"]
     assert not jumps["opened"]
+
+
+def test_each_attempt_is_recorded_with_why_it_was_not_opened(world):
+    from turbops.core.audit import Audit
+
+    world["refuse"] = ssh.NotConnected("The server refused the key for deploy.", "auth_failed")
+
+    async def check(app, pilot):
+        await connect(app, pilot, "web1")
+        await pilot.press("enter")
+        await settle(pilot)
+        await connect(app, pilot, "db1")  # its key file is locked: cancel the passphrase
+        assert dialogs(app, PassphraseDialog)
+        await pilot.press("escape")
+        await settle(pilot)
+    run(world, check)
+    refused, cancelled = Audit(world["home"].database, "x").records()
+    assert (refused.operation, refused.host, refused.parameters) == ("connection.open", "web1",
+                                                                     {"purpose": "console", "method": "agent"})
+    assert (refused.result, refused.reason, refused.details) == ("failure", "auth_failed", {"method": "agent"})
+    assert (cancelled.host, cancelled.result, cancelled.reason) == ("db1", "cancelled", "cancelled_by_user")

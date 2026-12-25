@@ -252,6 +252,10 @@ async def commands(process):
         process.exit(0)
     elif argv == ["sleep"]:
         await asyncio.sleep(30)
+    elif argv == ["cut"]:  # halfway: some output, then the connection is gone
+        process.stdout.write(b"half")
+        await asyncio.sleep(0.2)
+        process.channel.get_connection().abort()
     elif argv == ["it's; quoted"]:
         process.stdout.write(b"quoted\n")
         process.exit(0)
@@ -281,6 +285,7 @@ def test_run_gives_status_and_output_and_quotes_once():
     async def check(connection):
         ran = await ssh.run(connection, ["env", "LC_ALL=C", "cat", "/proc/loadavg"], 10)
         assert (ran.status, ran.stdout, ran.timed_out, ran.cut) == (0, b"0.10 0.20 0.30 1/2 3\n", False, False)
+        assert ran.started and not ran.unknown
         assert (await ssh.run(connection, ["it's; quoted"], 10)).stdout == b"quoted\n"
         gone = await ssh.run(connection, ["nothing"], 10)
         assert gone.status == 127 and h._state(gone) == h.UNAVAILABLE
@@ -292,7 +297,7 @@ def test_run_cuts_long_output_and_stops_in_time():
         ran = await ssh.run(connection, ["flood"], 10, limit=1000)
         assert ran.cut and len(ran.stdout) == 1000 and ran.failure is None
         slow = await ssh.run(connection, ["sleep"], 0.5)
-        assert slow.timed_out and h._state(slow) == h.TIMEOUT
+        assert slow.timed_out and h._state(slow) == h.TIMEOUT and slow.unknown  # it may still run there
         again = await ssh.run(connection, ["env", "LC_ALL=C", "cat", "/proc/loadavg"], 10)
         assert again.status == 0  # the connection is still good
     serve(check)
@@ -321,4 +326,13 @@ def test_the_whole_look_through_ssh():
         sections = await h.look(run, host(), NOW)
         assert sections[0].summary == "0.10 0.20 0.30"
         assert all(s.state == h.UNAVAILABLE for s in sections[1:6])
+    serve(check)
+
+
+def test_a_command_cut_halfway_is_unknown_never_a_failure_or_a_success():
+    async def check(connection):
+        ran = await ssh.run(connection, ["cut"], 10)
+        assert ran.started and ran.status is None and ran.unknown and ran.failure == "The connection was lost."
+        assert not ssh.Ran(None, failure="The server refused to run a command.").unknown  # never started
+        assert not ssh.Ran(1, started=True).unknown
     serve(check)

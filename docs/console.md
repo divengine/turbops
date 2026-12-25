@@ -42,7 +42,8 @@ the first jump host to the server you opened:
    Turbops says so in fixed words.
 
 No agent is forwarded to any hop: the agent or the key file stays on this machine, and every login is signed
-from here. `keyring:` on any hop is refused before any server is asked. Each connection owns the one it goes
+from here. `keyring:` on any hop is refused before any server is asked. Each attempt, through jump hosts or not, is recorded as `connection.open`, with the jump chain
+([audit.md](audit.md), "Connections"). Each connection owns the one it goes
 through: closing the console, or losing the connection, closes the whole chain, and a refusal at any hop
 closes the hops already open. Tunnels and the health panel use the final connection, so they work behind
 jump hosts too. Servers > Check host key on a server behind a jump host logs in to the jump hosts first,

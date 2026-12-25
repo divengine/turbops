@@ -190,7 +190,7 @@ async def _connect(app, host: Host):
     def connection(hop, blob, login, via):
         return open_connection(hop.address, hop.port, hop.user, blob, login, via=via)
 
-    return await console.reach(app, host, connection)
+    return await console.reach(app, host, connection, "health")
 
 
 async def close_all(app) -> None:

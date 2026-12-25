@@ -30,7 +30,7 @@ from turbops.core.editing import change, put_host, remove_host
 from turbops.core.home import Home
 from turbops.core.inventory import Host, Inventory, InventoryError, load
 from turbops.core.settings import Settings
-from turbops.desktop import console, health, tunnels
+from turbops.desktop import connections, console, health, tunnels
 from turbops.desktop.health import CM_HEALTH, CM_HEALTH_EVERY, CM_HEALTH_REFRESH
 from turbops.desktop.tunnels import CM_CLOSE_TUNNEL, CM_TUNNELS
 from turbops.desktop.servers import Entry, ServerDialog, fields
@@ -314,6 +314,7 @@ class TurbopsApp(ConsoleMixin, DesktopApp):
         await health.close_all(self)
         await tunnels.close_all(self)  # kept ones too: nothing outlives Turbops
         await console.close_all(self)
+        await connections.settle(self)  # the records of the connections just closed end before the exit
         self.keep_place()
         self.exit()
 

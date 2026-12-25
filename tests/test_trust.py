@@ -30,7 +30,7 @@ def home(tmp_path, monkeypatch):
     h.inventory.write_text(INVENTORY, encoding="utf-8")
     user = tmp_path / "ssh_known_hosts"
     monkeypatch.setattr(Home, "user_known_hosts", staticmethod(lambda: user))
-    async def fetch(app, host, via=None, via_id=None):
+    async def fetch(app, host, via=None, via_id=None, why=None):
         return K1
     monkeypatch.setattr(trust, "fetch", fetch)
     object.__setattr__(h, "user_file", user)  # a test's note on a frozen dataclass
