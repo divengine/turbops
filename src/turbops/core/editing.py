@@ -23,7 +23,7 @@ HEADER = """\
 # The format: https://github.com/divengine/turbops/blob/main/docs/inventory.md
 """
 
-HOST_FIELDS = ("address", "port", "user", "credential", "description")  # what the server dialog edits
+HOST_FIELDS = ("address", "port", "user", "credential", "key", "description")  # what the server dialog edits
 _BARE = re.compile(r"[A-Za-z0-9_-]+\Z")
 
 

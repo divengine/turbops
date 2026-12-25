@@ -33,6 +33,12 @@ go in its `components.txt` like the others (checked in the 0.0.3 Windows build).
 | typing_extensions | 4.16.0 | PSF-2.0 | with Textual and AsyncSSH |
 | cffi | 2.1.1 | MIT-0 | with cryptography |
 | pycparser | 3.12 | BSD-3-Clause | with cffi |
+| keyring | 25.7.0 (since C5) | MIT | `keyring:` credentials |
+| jaraco.classes 3.4.0, jaraco.functools 4.6.0, jaraco.context 6.1.2, more-itertools 11.2.1 | | MIT | with keyring |
+| SecretStorage 3.5.0, Linux only | | BSD-3-Clause | with keyring: the Secret Service |
+| jeepney 0.9.0, Linux only | | MIT | with SecretStorage: D-Bus |
+| pywin32-ctypes, Windows only | 0.2.x | BSD-3-Clause | with keyring: the Credential Manager |
+| importlib_metadata, backports.tarfile, Python 3.11 only | | Apache-2.0, MIT | with keyring |
 
 ## Inside pyavt
 

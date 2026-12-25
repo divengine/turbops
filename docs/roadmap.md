@@ -27,7 +27,7 @@ Host keys (S3): a changed, revoked or conflicting key blocks the connection. A `
 read is reported, never skipped silently. `~/.ssh/known_hosts` is read but never written; new trust goes in
 Turbops's own file.
 
-What the first delivery refuses, saying why: `keyring:` credentials, web mode. Jump hosts came with C1.
+What the first delivery refuses, saying why: web mode. Jump hosts came with C1, `keyring:` credentials with C5.
 
 ## After the first delivery
 
@@ -39,7 +39,7 @@ The rest of 0.1.0, in this order unless the owner changes it.
 | C2 | Operations and results: effect, confirmation, timeout, the "unknown" result | A3 |
 | C3 | Connections: keep, close all, typed errors, a cut halfway is "unknown". Typed errors, each connection in the audit record, "unknown", Servers > Close all connections and Reconnect (Alt+R) ([audit.md](audit.md), "Connections"; [console.md](console.md)). Done | A9 |
 | C4 | Command line: list and show hosts, check a host, with JSON. `turbops hosts list`, `show` and `check`, with `--json` ([cli.md](cli.md)). Done | A4, A10 |
-| C5 | Credentials from the keyring (optional). `password:`, asked each time and never saved ([console.md](console.md)); the keyring next | part of A5 |
+| C5 | Credentials from the keyring (optional). `password:`, asked each time and never saved; `keyring:` for a password or a key file's passphrase ([inventory.md](inventory.md)). Done | part of A5 |
 | C6 | Saved commands: argument lists with an effect; previewed, confirmed and recorded in a session | A11, B6 |
 | C7 | Audit: all operations, `audit list --json`, retention, leak test | A12 |
 | C8 | Local console, from TurboFrame: Servers > Local console, Alt+L ([console.md](console.md)). Done | B5 |

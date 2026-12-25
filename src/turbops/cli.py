@@ -76,6 +76,12 @@ def check() -> int:
         import winpty  # noqa: F401  (ConPTY, for the local console)
     from turbops.transport import ssh
 
+    from importlib.metadata import entry_points
+
+    import keyring  # noqa: F401  (keyring: credentials)
+    if not entry_points(group="keyring.backends"):
+        print("turbops: the keyring's backends are missing")
+        return 1
     emulator = AvtEmulator(20, 2)
     emulator.feed(b"turbops")
     if "".join(c.char for c in emulator.row(0, 0)).strip() != "turbops":

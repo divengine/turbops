@@ -18,7 +18,8 @@ from turboframe.ui.dialogs import TVDialog, browse_into
 from turbops.core.inventory import DEFAULT_PORT, Host
 
 CM_BROWSE_KEY = Command.USER + 20
-AGENT, KEY_FILE, PASSWORD = 1, 2, 3  # the authentication choices, as RadioButtons values
+AGENT, KEY_FILE, PASSWORD, KEYRING = 1, 2, 3, 4  # the authentication choices, as RadioButtons values
+METHODS = {AGENT: "agent", KEY_FILE: "file", PASSWORD: "password", KEYRING: "keyring"}
 
 
 @dataclass
@@ -29,19 +30,18 @@ class Entry:
     address: str = ""
     port: str = str(DEFAULT_PORT)
     user: str = ""
-    agent: bool = True
-    key_file: str = ""
+    method: str = "agent"  # agent, file, password or keyring
+    key_file: str = ""  # file: the key; keyring: the key whose passphrase the keyring holds, or "" for a password
     description: str = ""
     credential: str = "agent:"  # the host's credential as it was: an agent fingerprint is kept unless changed
-    password: bool = False  # password: asked when connecting, never saved
+    keyring: str = ""  # keyring: SERVICE/NAME
 
     @classmethod
     def of(cls, host: Host) -> Entry:
-        credential, kind = str(host.credential), host.credential.kind
-        agent = kind not in ("file", "password")
-        return cls(host.id, host.address, str(host.port), host.user, agent,
-                   host.credential.target if kind == "file" else "", host.description, credential,
-                   kind == "password")
+        kind, target = host.credential.kind, host.credential.target
+        key_file = target if kind == "file" else (host.key or "") if kind == "keyring" else ""
+        return cls(host.id, host.address, str(host.port), host.user, kind, key_file, host.description,
+                   str(host.credential), target if kind == "keyring" else "")
 
 
 def fields(entry: Entry, host: Host | None) -> dict[str, object]:
@@ -50,26 +50,33 @@ def fields(entry: Entry, host: Host | None) -> dict[str, object]:
     port_text = entry.port.strip()
     if port_text and not port_text.isdigit():
         raise ValueError("The port must be a whole number, such as 22.")
-    if not entry.agent and not entry.password and not entry.key_file.strip():
-        raise ValueError("Choose the key file, the SSH agent, or a password.")
-    if entry.password:
+    key_file, key = entry.key_file.strip(), None
+    if entry.method == "file":
+        if not key_file:
+            raise ValueError("Choose the key file, the SSH agent, a password or the keyring.")
+        credential = f"file:{key_file}"
+    elif entry.method == "password":
         credential = "password:"
-    elif entry.agent:
-        credential = entry.credential if entry.credential.startswith("agent:") else "agent:"
+    elif entry.method == "keyring":
+        service, slash, name = entry.keyring.strip().partition("/")
+        if not (slash and service.strip() and name.strip()):
+            raise ValueError("The keyring entry is SERVICE/NAME, as you stored it in the system keyring.")
+        credential, key = f"keyring:{entry.keyring.strip()}", key_file or None
     else:
-        credential = f"file:{entry.key_file.strip()}"
+        credential = entry.credential if entry.credential.startswith("agent:") else "agent:"
     out: dict[str, object] = {
         "address": entry.address.strip(),
         "port": int(port_text) if port_text else None,
         "user": entry.user.strip(),
         "credential": credential,
+        "key": key,
         "description": entry.description.strip(),
     }
     if host is not None:
-        resolved = {"port": host.port, "user": host.user, "credential": str(host.credential)}
-        for key, value in resolved.items():
-            if host.sources.get(key) != "host" and out[key] == value:
-                out[key] = None
+        resolved = {"port": host.port, "user": host.user, "credential": str(host.credential), "key": host.key}
+        for name, value in resolved.items():
+            if host.sources.get(name) != "host" and out[name] == value:
+                out[name] = None
     elif out["port"] == DEFAULT_PORT:
         out["port"] = None
     return out
@@ -80,7 +87,7 @@ class ServerDialog(TVDialog):
     is a path, and a passphrase is asked only when connecting, never kept."""
 
     DEFAULT_CSS = """
-    ServerDialog { width: 72; height: 26; }
+    ServerDialog { width: 72; height: 28; }
     ServerDialog InputLine { width: 1fr; margin-bottom: 1; }
     ServerDialog .sd-row { height: auto; }
     ServerDialog .sd-col { width: 1fr; height: auto; margin-right: 2; }
@@ -97,12 +104,14 @@ class ServerDialog(TVDialog):
         self.address_line = self._line(entry.address, 253)
         self.port_line = self._line(entry.port, 5)
         self.user_line = self._line(entry.user, 64)
-        self.auth = RadioButtons(["SSH ~a~gent", "~K~ey file", "Pass~w~ord"], columns=3)
-        self.auth.value = PASSWORD if entry.password else AGENT if entry.agent else KEY_FILE
+        self.auth = RadioButtons(["SSH ~a~gent", "~K~ey file", "Pass~w~ord", "Key~r~ing"], columns=4)
+        self.auth.value = next((v for v, m in METHODS.items() if m == entry.method), AGENT)
         self.key_line = self._line(entry.key_file, 1024)
+        self.keyring_line = self._line(entry.keyring, 256)
         self.description_line = self._line(entry.description, 200)
         self.problem = Static(problem or "A key's passphrase, or a password, is asked when you connect, never "
-                              "saved.", classes="dlg-hint", markup=False)
+                              "saved. Keyring: a password, or with a key file its passphrase.", classes="dlg-hint",
+                              markup=False)
 
     @staticmethod
     def _line(text: str, size: int) -> InputLine:
@@ -128,6 +137,8 @@ class ServerDialog(TVDialog):
         with Horizontal(classes="sd-key"):
             yield self.key_line
             yield Button("~B~rowse...", CM_BROWSE_KEY, id="browse")
+        yield Label("Keyring entr~y~ (SERVICE/NAME)", link=self.keyring_line)
+        yield self.keyring_line
         yield Label("D~e~scription", link=self.description_line)
         yield self.description_line
         yield self.problem
@@ -147,13 +158,14 @@ class ServerDialog(TVDialog):
     async def _browse(self) -> None:
         ssh = Path.home() / ".ssh"
         if await browse_into(self, self.key_line, "Key file", "*", ssh if ssh.is_dir() else Path.home()):
-            self.auth.value = KEY_FILE
+            if self.auth.value != KEYRING:  # with the keyring, the key file is the one whose passphrase it holds
+                self.auth.value = KEY_FILE
 
     def collect(self) -> Entry:
         e = self.entry
         return Entry(self.name_line.data.strip(), self.address_line.data.strip(), self.port_line.data.strip(),
-                     self.user_line.data.strip(), self.auth.value == AGENT, self.key_line.data.strip(),
-                     self.description_line.data.strip(), e.credential, self.auth.value == PASSWORD)
+                     self.user_line.data.strip(), METHODS.get(self.auth.value, "agent"), self.key_line.data.strip(),
+                     self.description_line.data.strip(), e.credential, self.keyring_line.data.strip())
 
     def valid(self, command: Command) -> bool:
         if command == Command.OK:

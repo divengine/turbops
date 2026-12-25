@@ -89,7 +89,9 @@ Servers > Add (or Insert) opens the server dialog: a name (`a-z`, `0-9`, `.`, `_
 name or IP address, without user or port), the port, the user, and how to log in: the SSH agent, a key
 file, chosen with Browse, or a password. Only the key file's path is saved, never the key. A key with a
 passphrase: the passphrase is asked when you connect and never kept. A password is asked when you connect too,
-and never saved: the inventory only says `credential = "password:"`. If something is wrong the dialog stays open with what you
+and never saved: the inventory only says `credential = "password:"`. **Keyring** takes the password from the system keyring,
+under the entry SERVICE/NAME you stored it with; with a key file given too, the keyring holds that key's
+passphrase ([inventory.md](inventory.md), "The system keyring"). If something is wrong the dialog stays open with what you
 typed and says what to fix. How the file is saved: [inventory.md](inventory.md), "Saved by Turbops".
 
 ## Web mode

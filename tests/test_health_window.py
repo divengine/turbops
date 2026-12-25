@@ -170,10 +170,14 @@ def test_a_refused_connection_says_why_and_opens_no_window(server):
     run(server, check)
 
 
-def test_a_keyring_server_is_refused_before_asking_the_server(server):
+def test_a_keyring_server_with_nothing_stored_opens_no_window(server, monkeypatch):
+    import keyring
+
+    monkeypatch.setattr(keyring, "get_password", lambda service, name: None)
+
     async def check(app, pilot):
         assert await open_health(app, pilot, "vault") is None
-        assert not server["checked"] and "keyring" in dialogs(app)[0]._text
+        assert "system keyring" in dialogs(app)[0]._text
     run(server, check)
 
 

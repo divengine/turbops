@@ -38,7 +38,7 @@ type. A new code is a change to this document and its tests.
 | `connection_lost` | `stage` (`before`, `during` or `after`) |
 | `not_confirmed` | none |
 | `listen_failed` | none |
-| `credential_unavailable` | `method`: no agent, the agent holds no fitting key, the key file cannot be read or unlocked, or an empty password |
+| `credential_unavailable` | `method`: no agent, the agent holds no fitting key, the key file cannot be read or unlocked, an empty password, or no keyring, a locked one, or nothing stored in it |
 | `forwarding_refused` | none: a jump host did not open the way on to the next hop |
 | `session_refused` | none: the server refused to open a shell |
 | `no_common_algorithm` | none |
@@ -97,7 +97,7 @@ closing it reads as `unknown`.
 Every attempt to log in to a server is recorded as `connection.open`, version 1, effect `read`: opening a
 connection changes nothing on the server (what is then typed in a console is never recorded). The host, its port
 and its jump chain, and two parameters: `purpose` (`console`, `health` or `check`, the last for Servers > Check
-host key and `turbops hosts check` behind a jump host, [cli.md](cli.md)) and `method` (`agent`, `file` or `password`). The record is started before the first server is
+host key and `turbops hosts check` behind a jump host, [cli.md](cli.md)) and `method` (`agent`, `file`, `password` or `keyring`). The record is started before the first server is
 asked; because the operation only reads, a connection whose record cannot be written still opens, and a hint
 says so. It stays started while the connection is open:
 
@@ -114,8 +114,7 @@ says so. It stays started while the connection is open:
 | A jump host that does not forward | `failure` | `forwarding_refused` |
 | The shell refused, or the connection lost before it opened | `failure` | `session_refused`, or `connection_lost` stage `before` |
 
-A refusal that needs no server (a `keyring:` credential, jump hosts not in the inventory) asks no server and
-records nothing. A connection open when Turbops stopped without closing it reads as `unknown`. Turbops gives the
+A refusal that needs no server (jump hosts not in the inventory) asks no server and records nothing. A connection open when Turbops stopped without closing it reads as `unknown`. Turbops gives the
 records of the connections it closes on exit a few seconds to end.
 
 These reasons come from the transport's typed errors (`NotReached`, `NotConnected`): each carries the text shown

@@ -116,7 +116,8 @@ class ServerConsole(ConsoleWindow):
 async def keys(app, host: Host, why=None):
     """``(agent, keys)`` to log in to ``host`` with, or None after saying why not (and noting it in ``why``, a
     ``connections.Why``). A passphrase is asked when the key file needs one, used to read it, and dropped. For a
-    ``password:`` credential, ``keys`` is the password, asked here, used for one login and dropped."""
+    ``password:`` credential, ``keys`` is the password, asked here, used for one login and dropped. For
+    ``keyring:``, the password, or the key file read with the passphrase, from the system keyring."""
     def note(result: str, reason: str, **details) -> None:
         if why is not None:
             why.set(result, reason, **details)
@@ -125,10 +126,15 @@ async def keys(app, host: Host, why=None):
 
     credential = host.credential
     if credential.kind == "keyring":
-        await app.run_dialog(information("Not yet", f"{host.id} logs in with a keyring credential. Keyring "
-                                                    "credentials come in a later version of Turbops: use the SSH "
-                                                    "agent or a key file."))
-        return None
+        from turbops.transport import secret
+
+        try:
+            with app.busy(f"Reading the system keyring for {host.id}"):
+                return None, await secret.login(credential.target, host.key)
+        except NotConnected as e:
+            note("failure", e.reason, **e.details)
+            await app.run_dialog(information("Not connected", f"{host.id}: {e}"))
+            return None
     if credential.kind == "password":
         dialog = PasswordDialog(host)
         if await app.run_dialog(dialog) != Command.OK:
@@ -203,10 +209,6 @@ async def reach(app, host: Host, last, purpose: str = "console"):
         await app.run_dialog(information("Not connected", f"{host.id}: its jump hosts are not all in the "
                                                           "inventory. Check hosts.toml, then Servers > Reload."))
         return None
-    for hop in chain:  # every refusal that needs no server, before asking any
-        if hop.credential.kind == "keyring":
-            await keys(app, hop)
-            return None
     record = connections.start(app, host, tuple(h.id for h in chain[:-1]), purpose)
     why = connections.Why()
     via, via_id = None, None

@@ -48,13 +48,14 @@ with a key file, through `bastion`.
 | | `groups` | List of group ids |
 | | `profile` | A profile id |
 | | `description` | Free text |
-| | `user`, `port`, `credential`, `jump` | As in a profile, for this host only |
+| | `user`, `port`, `credential`, `jump`, `key` | As in a profile, for this host only |
 | | `tunnels` | Ports forwarded through its connection, `[[hosts.ID.tunnels]]` (below) |
 | | `tls` | TLS services whose certificates the health panel looks at (below) |
 | `[profiles.ID]` | `user` | The remote user |
 | | `port` | 1 to 65535 |
 | | `credential` | Where the key is (below) |
 | | `jump` | A host id to connect through, or `""` for none |
+| | `key` | With a `keyring:` credential only: the key file whose passphrase the keyring holds |
 | | `description` | Free text |
 | `[groups.ID]` | `profile` | A profile id |
 | | `description` | Free text |
@@ -92,10 +93,39 @@ A credential says where the key or password is, never what it is:
 | `agent:SHA256:...` | One key in the agent, by its fingerprint, as `ssh-add -l` shows it: `SHA256:` and 43 characters |
 | `file:PATH` | A private key file. If it has a passphrase, Turbops asks for it |
 | `password:` | The server's password, asked when connecting, never saved. Nothing may follow the colon |
-| `keyring:SERVICE/NAME` | A secret in the system's keyring |
+| `keyring:SERVICE/NAME` | A secret in the system's keyring: the server's password, or with `key = PATH` that key file's passphrase |
 
 The inventory only checks how a credential is written. Nothing asks the agent,
 opens the file or reads the keyring until a connection is made.
+
+### The system keyring
+
+Turbops reads the keyring, never writes it: you store the secret yourself, under a service and a name of your
+choice, and write them in the inventory. On Linux the keyring is the Secret Service (GNOME Keyring, KWallet);
+on Windows, the Credential Manager. With the `keyring` command (from the Python package of that name), or your
+system's own tool:
+
+```text
+keyring set turbops lab-root        # asks the secret, hidden
+```
+
+```toml
+[hosts.lab]
+address = "192.168.1.20"
+user = "root"
+credential = "keyring:turbops/lab-root"     # the password
+
+[hosts.app]
+address = "app.example.test"
+user = "deploy"
+credential = "keyring:turbops/deploy-key"
+key = "~/.ssh/deploy_ed25519"               # the keyring holds this key file's passphrase
+```
+
+The name is everything after the first `/`. The secret is read when connecting (the keyring may ask you to
+unlock it first, within 60 seconds), used for that one login and dropped. When there is no keyring, it is
+locked, or it holds nothing under that name, the connection is refused, saying which. No message or record ever
+holds the secret.
 
 ## Tunnels
 
