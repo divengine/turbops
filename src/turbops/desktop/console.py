@@ -222,10 +222,11 @@ async def reach(app, host: Host, last, purpose: str = "console"):
     return None
 
 
-async def connect(app, host: Host) -> ServerConsole | None:
+async def connect(app, host: Host, replacing: ServerConsole | None = None) -> ServerConsole | None:
     """Open ``host`` in a new console window, through its jump hosts if it has any: each key checked (and
     trusted, if new and you say so), each credential read, the shell opened. Each refusal is said in a dialog,
-    and no window is left behind."""
+    and no window is left behind. With ``replacing``, an ended console, the new one takes its place, size and
+    number once the shell is open; if it cannot be opened, the old window stays as it was."""
     from turbops.transport.ssh import open_shell
 
     def shell(hop, blob, login, via):
@@ -235,7 +236,13 @@ async def connect(app, host: Host) -> ServerConsole | None:
     if channel is None:
         return None
     try:
-        window = ServerConsole(host, channel, number=app.free_number())
+        if replacing is not None and replacing.is_attached:
+            place = (replacing.styles.offset, replacing.styles.width, replacing.styles.height, replacing.number)
+            replacing.close()
+            window = ServerConsole(host, channel, number=place[3])
+            window.styles.offset, window.styles.width, window.styles.height = place[:3]
+        else:
+            window = ServerConsole(host, channel, number=app.free_number())
         app.insert_window(window)
         app.raise_window(window)
         app.call_after_refresh(window.view.focus)
@@ -273,6 +280,45 @@ async def check_key(app, host: Host) -> bytes | None:
         return await trust.check(app, host, via, chain[-2].id)
     finally:
         await close_connection(via)
+
+
+async def reconnect(app, window) -> ServerConsole | None:
+    """Servers > Reconnect: the active console, whose session ended (the connection was lost, the shell exited,
+    or Close all connections), opened again on its server in the same place. Its key is checked and its
+    credential read again, as for any connection."""
+    if not isinstance(window, ServerConsole):
+        app.hint("Bring up the console of a server whose session ended, then Servers > Reconnect.")
+        return None
+    if window.open:
+        app.hint(f"{window.host.id}: this console is still connected.")
+        return None
+    host = app.inventory.hosts.get(window.host.id) if app.inventory is not None else None
+    if host is None:
+        await app.run_dialog(information("Not reconnected", f"{window.host.id} is no longer in the inventory."))
+        return None
+    return await connect(app, host, replacing=window)
+
+
+async def close_connections(app) -> tuple[int, int, int]:
+    """Servers > Close all connections: every server console's session ended (its window stays, ready for
+    Reconnect), every tunnel closed (those with keep too), every health window closed with its connection.
+    Local consoles are not connections and stay. Returns how many of each were closed."""
+    from turbops.desktop import health
+
+    shells = [w for w in consoles(app) if w.open]
+    open_tunnels = list(tunnels.open_tunnels(app))
+    panels = health.windows(app)
+    await health.close_all(app)
+    for panel in panels:
+        panel.close()
+    await tunnels.close_all(app)
+    if shells:
+        try:
+            await asyncio.wait_for(asyncio.gather(*(w.close_shell() for w in shells), return_exceptions=True),
+                                   CLOSE_GRACE + 1)
+        except (asyncio.TimeoutError, TimeoutError):
+            pass
+    return len(shells), len(open_tunnels), len(panels)
 
 
 def consoles(app) -> list[ServerConsole]:

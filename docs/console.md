@@ -91,6 +91,23 @@ the keyboard: in a console you are typing in, it goes to the program like any ot
 
 Exit with consoles still open asks first, then closes every session, each within two seconds.
 
+## Reconnecting, and closing every connection
+
+- **Servers > Reconnect (Alt+R)**, on a console whose session ended (the connection was lost, the shell exited,
+  or Close all connections ended it): the same server again, in the same window place, size and number. It is a
+  new connection like any other: the host key is checked (through the jump hosts, if any), the credential read,
+  a passphrase asked when the key file needs one. If it cannot be opened, a dialog says why and the ended console
+  stays as it was. On a console still connected it does nothing but say so. The server is taken from the
+  inventory as it is now, so an edited address or user applies; one removed from the inventory is not
+  reconnected. Like Alt+0, Alt+R reaches the desktop only while it has the keyboard; in an ended console it does.
+- **Servers > Close all connections** asks first, naming how many console sessions, tunnels and health windows
+  are open, then ends every server console's session (the windows stay, ready for Alt+R), closes every tunnel
+  (those with `keep` too) and every health window with its own connection. Local consoles are not connections
+  and stay. Each connection's audit record ends as closed ([audit.md](audit.md), "Connections").
+
+A dropped connection is not reconnected by itself: Turbops does not log in again without you asking. SSH
+keepalives (every 30 seconds, three unanswered end the connection) tell a dead connection from a quiet one.
+
 ## The channel
 
 `turbops.transport.ssh.SshChannel` follows TurboFrame's channel contract (`turboframe.console.channel`):

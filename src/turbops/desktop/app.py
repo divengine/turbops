@@ -50,9 +50,11 @@ CM_CONNECT = Command.USER + 12
 CM_COLORS = Command.USER + 13
 CM_CASCADE = Command.USER + 14
 CM_DOCK = Command.USER + 15
+CM_RECONNECT = Command.USER + 23
+CM_CLOSE_ALL = Command.USER + 24
 COMMANDS = (CM_SERVERS, CM_RELOAD, CM_TILE, CM_NEXT, CM_CLOSE, CM_KEYS, CM_ABOUT, CM_ADD, CM_EDIT, CM_REMOVE,
             CM_CHECK_KEY, CM_CONNECT, CM_COLORS, CM_CASCADE, CM_DOCK, CM_TUNNELS, CM_CLOSE_TUNNEL, CM_HEALTH,
-            CM_HEALTH_REFRESH, CM_HEALTH_EVERY)
+            CM_HEALTH_REFRESH, CM_HEALTH_EVERY, CM_RECONNECT, CM_CLOSE_ALL)
 check_commands(COMMANDS)
 
 KEYS = """F10 opens the menu. Alt+number brings that window up; F6 the next one; Alt+0 lists the windows (type to filter).
@@ -60,6 +62,8 @@ KEYS = """F10 opens the menu. Alt+number brings that window up; F6 the next one;
 In the server list: Enter connects to the selected server in a new console window, Insert adds a server,
 F4 edits the selected one, Delete removes it. Alt+L opens a local console: a shell on this machine.
 Servers > Check host key asks the selected server for its key and compares it with known_hosts.
+Alt+R (Servers > Reconnect) opens the active console's server again in the same window, once its session
+ended. Servers > Close all connections ends every server session, tunnel and health window; local consoles stay.
 A server's tunnels open with its console; Servers > Tunnels lists them with their traffic, Delete closes one.
 Servers > Health shows the selected server's load, memory, disks, failed units, journal errors, containers and
 certificates, only read; Refresh reads them again, Every reads them by itself.
@@ -139,6 +143,10 @@ class TurbopsApp(ConsoleMixin, DesktopApp):
         CommandDef(CM_WINDOW_LIST, "window.list", "~L~ist...", "alt+0", "Every window, the one on top first"),
         CommandDef(CM_CASCADE, "window.cascade", "C~a~scade", "", "The windows staggered, the one on top in front"),
         CommandDef(CM_DOCK, "window.dock", "~D~ock list", "", "The server list at the left edge, or free again"),
+        CommandDef(CM_RECONNECT, "servers.reconnect", "Reconnec~t~", "alt+r",
+                   "The active console's server again, in the same window, once its session ended"),
+        CommandDef(CM_CLOSE_ALL, "servers.close_all", "Close all connect~i~ons", "",
+                   "Every server console's session, tunnel and health window; local consoles stay"),
         CommandDef(CM_TUNNELS, "servers.tunnels", "T~u~nnels", "", "The open tunnels, their traffic; close them"),
         CommandDef(CM_HEALTH, "servers.health", "~H~ealth", "", "The server's load, memory, disks, units, journal, "
                                                                 "containers and certificates; only read"),
@@ -163,6 +171,7 @@ class TurbopsApp(ConsoleMixin, DesktopApp):
                     MenuItem("Re~m~ove", CM_REMOVE, "Del"), Separator(),
                     MenuItem("~C~heck host key...", CM_CHECK_KEY), self.menu_item(CM_HEALTH),
                     self.menu_item(CM_TUNNELS), Separator(),
+                    self.menu_item(CM_RECONNECT), self.menu_item(CM_CLOSE_ALL), Separator(),
                     MenuItem("~L~ist", CM_SERVERS),
                     MenuItem("~R~eload", CM_RELOAD), Separator(), MenuItem("E~x~it", Command.QUIT, "Alt+X")),
             SubMenu("~W~indow", self.menu_item(CM_WINDOW_LIST), Separator(), MenuItem("~T~ile", CM_TILE),
@@ -276,6 +285,10 @@ class TurbopsApp(ConsoleMixin, DesktopApp):
         elif command in (CM_HEALTH_REFRESH, CM_HEALTH_EVERY):
             if window := health.active(self):
                 window.refresh_now() if command == CM_HEALTH_REFRESH else window.next_interval()
+        elif command == CM_RECONNECT:
+            await console.reconnect(self, self.active_window())
+        elif command == CM_CLOSE_ALL:
+            await self.close_connections()
         elif command == CM_NEXT:
             self.cycle_windows(forward=True)
         elif command == CM_CLOSE:
@@ -301,6 +314,23 @@ class TurbopsApp(ConsoleMixin, DesktopApp):
                 await console.connect(self, host)
             else:
                 await self.remove_server(host)
+
+    async def close_connections(self) -> None:
+        """Servers > Close all connections, after a question when anything is open."""
+        shells = sum(1 for w in console.consoles(self) if w.open)
+        count = len(tunnels.open_tunnels(self))
+        panels = len(health.windows(self))
+        if not (shells or count or panels):
+            self.hint("No connection is open.")
+            return
+        parts = ([f"{shells} console session(s)"] * bool(shells) + [f"{count} tunnel(s)"] * bool(count)
+                 + [f"{panels} health window(s)"] * bool(panels))
+        question = f"Close {', '.join(parts)}? Local consoles stay open."
+        if await self.run_dialog(confirm("Close all connections", question)) != Command.YES:
+            return
+        closed = await console.close_connections(self)
+        self.hint(f"Closed {closed[0]} console session(s), {closed[1]} tunnel(s), {closed[2]} health window(s). "
+                  "Alt+R in a console reconnects it.")
 
     async def quit(self) -> None:
         """Exit, closing every tunnel and console first; with consoles or tunnels still open, after a question."""

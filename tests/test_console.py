@@ -360,3 +360,69 @@ def test_each_attempt_is_recorded_with_why_it_was_not_opened(world):
                                                                      {"purpose": "console", "method": "agent"})
     assert (refused.result, refused.reason, refused.details) == ("failure", "auth_failed", {"method": "agent"})
     assert (cancelled.host, cancelled.result, cancelled.reason) == ("db1", "cancelled", "cancelled_by_user")
+
+
+def test_reconnect_opens_an_ended_console_again_in_its_place(world):
+    from turbops.desktop.app import CM_RECONNECT
+
+    async def check(app, pilot):
+        await connect(app, pilot, "web1")
+        (old,) = console.consoles(app)
+        app.run_command(CM_RECONNECT)
+        await settle(pilot)
+        assert console.consoles(app) == [old] and len(world["opened"]) == 1  # still connected: nothing to do
+        old.styles.offset, old.styles.width, old.styles.height = (5, 3), 70, 20
+        world["channels"][0].end(0)
+        await settle(pilot)
+        app.raise_window(old)
+        await settle(pilot)
+        app.run_command(CM_RECONNECT)
+        await settle(pilot)
+        (new,) = console.consoles(app)
+        assert new is not old and new.open and new.host.id == "web1" and len(world["opened"]) == 2
+        assert (new.number, new.region.width, new.region.height) == (old.number, 70, 20)
+        assert world["checked"] == ["web1", "web1"]  # its key checked again
+    run(world, check)
+
+
+def test_a_failed_reconnect_leaves_the_ended_console(world):
+    from turbops.desktop.app import CM_RECONNECT
+
+    async def check(app, pilot):
+        await connect(app, pilot, "web1")
+        (old,) = console.consoles(app)
+        world["channels"][0].end(0)
+        await settle(pilot)
+        world["refuse"] = "The server refused to open a shell."
+        app.raise_window(old)
+        app.run_command(CM_RECONNECT)
+        await settle(pilot)
+        assert "refused to open a shell" in str(dialogs(app)[0].query_one("Static").render())
+        await pilot.press("enter")
+        await settle(pilot)
+        assert console.consoles(app) == [old] and not old.open
+    run(world, check)
+
+
+def test_close_all_connections_ends_server_sessions_after_a_question(world):
+    from turbops.desktop.app import CM_CLOSE_ALL
+
+    async def check(app, pilot):
+        app.run_command(CM_CLOSE_ALL)
+        await settle(pilot)
+        assert not app.dialog_open()  # nothing open: only a hint
+        await connect(app, pilot, "web1")
+        await connect(app, pilot, "web1")
+        app.run_command(CM_CLOSE_ALL)
+        await settle(pilot)
+        assert "2 console session(s)" in str(dialogs(app)[0].query_one("Static").render())
+        await pilot.press("escape")
+        await settle(pilot)
+        assert not any(c.closed for c in world["channels"])
+        app.run_command(CM_CLOSE_ALL)
+        await settle(pilot)
+        await pilot.press("y")
+        await settle(pilot)
+        assert all(c.closed for c in world["channels"]) and len(console.consoles(app)) == 2  # windows stay
+        assert app.is_running
+    run(world, check)

@@ -55,6 +55,7 @@ greys; a theme chosen in Options > Colors still wins.
 | Alt+0 | Window > List: every window, the one on top first; type to filter, Enter brings it up |
 | Enter, in the server list | Connect to the selected server in a new console window |
 | Alt+L | A local console: a shell on this machine ([console.md](console.md)) |
+| Alt+R | Servers > Reconnect: the active console's server again, in the same window, once its session ended ([console.md](console.md)) |
 | Insert, in the server list | Add a server |
 | F4, in the server list | Edit the selected server |
 | Delete, in the server list | Remove the selected server, after a question |
