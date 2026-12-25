@@ -16,6 +16,7 @@ account, or a plugin the user chose to enable.
 | Pasted text runs at once | Bracketed paste; ask for several lines | Paste with line breaks |
 | Text becomes a command | Argument lists; one quoting function | Spaces, quotes, `;`, line breaks |
 | A secret reaches a log | References only; hidden text form | Search logs and errors for a known fake secret |
+| A password is kept, or sent to the wrong server | Asked each time, hidden, held only for that login, never written; sent only after the server showed the checked host key | A server with another key never gets the password; a wrong one is not echoed |
 | A tunnel lets other machines through a server | Loopback unless an address is written; a question naming each other one; closed with its console unless `keep`; all closed on exit; recorded | A refused question opens nothing; a closed console leaves no listener |
 | A jump host is hostile | Check the final host's key too; no agent forwarding by default | Wrong key behind a right jump host |
 | Server to server copy spreads keys | Never copy private keys; copy through the user's computer if needed | No key file is sent |

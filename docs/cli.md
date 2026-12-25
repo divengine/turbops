@@ -27,8 +27,8 @@ Servers > Check host key, after you compare its fingerprint with one you got ano
 the server it checks.
 
 A server behind jump hosts is reached through them ([console.md](console.md), "Jump hosts"). Each jump host's
-key must already be trusted, and Turbops logs in to each with its own credential. A locked key file's passphrase
-is asked on the terminal, hidden; with no terminal (a script, a pipe), the check stops and says so. As in the
+key must already be trusted, and Turbops logs in to each with its own credential. A locked key file's passphrase,
+or a jump host's password, is asked on the terminal, hidden; with no terminal (a script, a pipe), the check stops and says so. As in the
 desktop, that login is recorded in the audit record as `connection.open` for `check` ([audit.md](audit.md)).
 `keyring:` credentials on a jump host are refused until C5.
 
@@ -56,7 +56,7 @@ As `hosts list` (each element of `hosts`) and `hosts show` (`host`) print it:
 |---|---|---|
 | `id` | string | The host's id |
 | `address`, `port`, `user` | string, number, string | Where and as whom Turbops logs in |
-| `credential` | string | The credential's reference, as written: `agent:`, `agent:SHA256:...`, `file:PATH` or `keyring:SERVICE/NAME`. Never a secret |
+| `credential` | string | The credential's reference, as written: `agent:`, `agent:SHA256:...`, `file:PATH`, `password:` or `keyring:SERVICE/NAME`. Never a secret |
 | `jump` | string or null | The jump host's id |
 | `jumps` | list of strings | Every jump host it is reached through, first first; empty when reached directly |
 | `groups` | list of strings | Its groups |

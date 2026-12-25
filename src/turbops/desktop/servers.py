@@ -18,7 +18,7 @@ from turboframe.ui.dialogs import TVDialog, browse_into
 from turbops.core.inventory import DEFAULT_PORT, Host
 
 CM_BROWSE_KEY = Command.USER + 20
-AGENT, KEY_FILE = 1, 2  # the authentication choices, as RadioButtons values
+AGENT, KEY_FILE, PASSWORD = 1, 2, 3  # the authentication choices, as RadioButtons values
 
 
 @dataclass
@@ -33,13 +33,15 @@ class Entry:
     key_file: str = ""
     description: str = ""
     credential: str = "agent:"  # the host's credential as it was: an agent fingerprint is kept unless changed
+    password: bool = False  # password: asked when connecting, never saved
 
     @classmethod
     def of(cls, host: Host) -> Entry:
-        credential = str(host.credential)
-        agent = host.credential.kind != "file"
+        credential, kind = str(host.credential), host.credential.kind
+        agent = kind not in ("file", "password")
         return cls(host.id, host.address, str(host.port), host.user, agent,
-                   host.credential.target if not agent else "", host.description, credential)
+                   host.credential.target if kind == "file" else "", host.description, credential,
+                   kind == "password")
 
 
 def fields(entry: Entry, host: Host | None) -> dict[str, object]:
@@ -48,9 +50,11 @@ def fields(entry: Entry, host: Host | None) -> dict[str, object]:
     port_text = entry.port.strip()
     if port_text and not port_text.isdigit():
         raise ValueError("The port must be a whole number, such as 22.")
-    if not entry.agent and not entry.key_file.strip():
-        raise ValueError("Choose the key file, or the SSH agent.")
-    if entry.agent:
+    if not entry.agent and not entry.password and not entry.key_file.strip():
+        raise ValueError("Choose the key file, the SSH agent, or a password.")
+    if entry.password:
+        credential = "password:"
+    elif entry.agent:
         credential = entry.credential if entry.credential.startswith("agent:") else "agent:"
     else:
         credential = f"file:{entry.key_file.strip()}"
@@ -93,12 +97,12 @@ class ServerDialog(TVDialog):
         self.address_line = self._line(entry.address, 253)
         self.port_line = self._line(entry.port, 5)
         self.user_line = self._line(entry.user, 64)
-        self.auth = RadioButtons(["SSH ~a~gent", "~K~ey file"], columns=2)
-        self.auth.value = AGENT if entry.agent else KEY_FILE
+        self.auth = RadioButtons(["SSH ~a~gent", "~K~ey file", "Pass~w~ord"], columns=3)
+        self.auth.value = PASSWORD if entry.password else AGENT if entry.agent else KEY_FILE
         self.key_line = self._line(entry.key_file, 1024)
         self.description_line = self._line(entry.description, 200)
-        self.problem = Static(problem or "A key with a passphrase: its passphrase is asked when you connect, "
-                              "never saved.", classes="dlg-hint", markup=False)
+        self.problem = Static(problem or "A key's passphrase, or a password, is asked when you connect, never "
+                              "saved.", classes="dlg-hint", markup=False)
 
     @staticmethod
     def _line(text: str, size: int) -> InputLine:
@@ -148,8 +152,8 @@ class ServerDialog(TVDialog):
     def collect(self) -> Entry:
         e = self.entry
         return Entry(self.name_line.data.strip(), self.address_line.data.strip(), self.port_line.data.strip(),
-                     self.user_line.data.strip(), self.auth.value != KEY_FILE, self.key_line.data.strip(),
-                     self.description_line.data.strip(), e.credential)
+                     self.user_line.data.strip(), self.auth.value == AGENT, self.key_line.data.strip(),
+                     self.description_line.data.strip(), e.credential, self.auth.value == PASSWORD)
 
     def valid(self, command: Command) -> bool:
         if command == Command.OK:

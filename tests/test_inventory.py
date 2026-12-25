@@ -165,7 +165,8 @@ jump = "nowhere"
     ('version = 1\n[hosts.h]\naddress = "h"\nuser = "u"\nprofile = "nope"', "hosts.h.profile", "names no profile"),
     ('version = 1\n[groups.g]\nprofile = "nope"', "groups.g.profile", "names no profile"),
     ('version = 1\n[hosts.h]\naddress = "h"\nuser = "u"\njump = "Not An Id"', "hosts.h.jump", "host id"),
-    ('version = 1\n[hosts.h]\naddress = "h"\nuser = "u"\ncredential = "~/.ssh/id"', "hosts.h.credential", "agent:, file: or keyring:"),
+    ('version = 1\n[hosts.h]\naddress = "h"\nuser = "u"\ncredential = "~/.ssh/id"', "hosts.h.credential", "agent:, file:, password: or keyring:"),
+    ('version = 1\n[hosts.h]\naddress = "h"\nuser = "u"\ncredential = "password:hunter2"', "hosts.h.credential", "takes nothing after it"),
     ('version = 1\n[hosts.h]\naddress = "h"\nuser = "u"\ncredential = "keyring:x"', "hosts.h.credential", "SERVICE/NAME"),
     ('version = 1\n[hosts.h]\naddress = "h"\nuser = "u"\ncredential = "agent:abc"', "hosts.h.credential", "43 base64"),
     ('version = 1\nhosts = 3', "hosts", "must be a table"),
@@ -374,3 +375,11 @@ def test_a_fingerprint_with_bits_a_real_one_never_has():
     CredentialRef.parse("agent:" + good)
     with pytest.raises(ValueError):
         CredentialRef.parse("agent:" + odd)
+
+
+def test_a_password_credential_is_asked_and_never_written():
+    assert CredentialRef.parse("password:") == CredentialRef("password", "")
+    assert str(CredentialRef.parse("password:")) == "password:"
+    with pytest.raises(ValueError) as e:
+        CredentialRef.parse("password:hunter2")
+    assert "hunter2" not in str(e.value)

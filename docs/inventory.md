@@ -84,13 +84,14 @@ through more than 8 hosts.
 
 ## Credentials
 
-A credential says where the key is, never what it is:
+A credential says where the key or password is, never what it is:
 
 | Value | Meaning |
 |---|---|
 | `agent:` | Any key in the SSH agent (the default) |
 | `agent:SHA256:...` | One key in the agent, by its fingerprint, as `ssh-add -l` shows it: `SHA256:` and 43 characters |
 | `file:PATH` | A private key file. If it has a passphrase, Turbops asks for it |
+| `password:` | The server's password, asked when connecting, never saved. Nothing may follow the colon |
 | `keyring:SERVICE/NAME` | A secret in the system's keyring |
 
 The inventory only checks how a credential is written. Nothing asks the agent,

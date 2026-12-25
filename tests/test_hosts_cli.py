@@ -124,6 +124,12 @@ class Server(asyncssh.SSHServer):
     def connection_requested(self, dest_host, dest_port, orig_host, orig_port):
         return True
 
+    def password_auth_supported(self):
+        return True
+
+    def validate_password(self, username, password):
+        return username == "ops" and password == "s3cret"
+
 
 def servers(check):
     """A jump host and a server behind it, both on 127.0.0.1."""
@@ -139,16 +145,17 @@ def servers(check):
     asyncio.run(go())
 
 
-def write(home, tmp_path, jump_port, target_port, passphrase=None):
+def write(home, tmp_path, jump_port, target_port, passphrase=None, jump_credential=None):
     key = tmp_path / "id"
     key.write_bytes(USER_KEY.export_private_key(passphrase=passphrase))
+    jump_credential = jump_credential or f"file:{key}"
     home.inventory.write_text(f"""\
 version = 1
 [hosts.bastion]
 address = "127.0.0.1"
 port = {jump_port}
 user = "ops"
-credential = 'file:{key}'
+credential = '{jump_credential}'
 [hosts.app]
 address = "127.0.0.1"
 port = {target_port}
@@ -231,3 +238,19 @@ def test_check_json_and_an_unreachable_host(home, tmp_path, capsys):
     assert set(document) == {"kind", "version", "inventory", "host", "address", "port", "jumps", "result", "state",
                              "fingerprint", "key_type", "other_type", "at", "reason", "details", "message",
                              "unreadable"}
+
+
+def test_a_jump_host_with_a_password_asks_it_on_the_terminal(home, tmp_path):
+    asked = []
+
+    async def check(jump_port, target_port):
+        write(home, tmp_path, jump_port, target_port, jump_credential="password:")
+        trust(home, jump_port, JUMP)
+        out = await hosts.check_host(home, "inner", ask=lambda host, problem, password=False: None)
+        assert (out["at"], out["reason"], out["details"]) == ("bastion", "credential_unavailable",
+                                                             {"method": "password"})
+        out = await hosts.check_host(home, "inner", ask=lambda host, problem, password=False:
+                                     asked.append(password) or "s3cret")
+        assert out["result"] == "checked"
+    servers(check)
+    assert asked == [True]

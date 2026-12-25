@@ -193,3 +193,15 @@ def test_remove_without_a_selection_does_nothing(tmp_path):
         await pilot.pause()
         assert not app.dialog_open()
     run(tmp_path, check, "version = 1\n")
+
+
+def test_a_password_is_chosen_and_kept_as_a_reference_only():
+    got = fields(Entry("a", "h", "22", "u", False, "", "", "agent:", True), None)
+    assert got["credential"] == "password:"
+    text = INVENTORY.replace('credential = "file:~/.ssh/db_key"', 'credential = "password:"')
+    db1 = host(text, "db1")
+    entry = Entry.of(db1)
+    assert entry.password and not entry.agent and entry.key_file == ""
+    assert fields(entry, db1)["credential"] == "password:"
+    entry.password, entry.agent = False, True
+    assert fields(entry, db1)["credential"] == "agent:"
