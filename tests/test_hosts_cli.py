@@ -148,12 +148,12 @@ version = 1
 address = "127.0.0.1"
 port = {jump_port}
 user = "ops"
-credential = "file:{key}"
+credential = 'file:{key}'
 [hosts.app]
 address = "127.0.0.1"
 port = {target_port}
 user = "ops"
-credential = "file:{key}"
+credential = 'file:{key}'
 [hosts.inner]
 address = "127.0.0.1"
 port = {target_port}
