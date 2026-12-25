@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 import shlex
 import warnings
+import weakref
 from collections import deque
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -27,19 +28,28 @@ TERM = "xterm-256color"
 _ALGORITHMS = {"ssh-rsa": ("rsa-sha2-512", "rsa-sha2-256", "ssh-rsa")}
 
 
-class NotReached(Exception):
-    """The server's key could not be had. The text is fixed, never the library's or the server's."""
+class _Typed(Exception):
+    """A refusal with a fixed text to show, and a ``reason`` code with typed ``details`` for the audit record
+    (docs/audit.md, "Reasons"). Neither ever holds the library's or the server's own words."""
+
+    def __init__(self, text: str, reason: str = "internal", **details) -> None:
+        super().__init__(text)
+        self.reason, self.details = reason, details
 
 
-class NotConnected(Exception):
-    """No shell was opened. The text is fixed, never the library's or the server's."""
+class NotReached(_Typed):
+    """The server's key could not be had."""
+
+
+class NotConnected(_Typed):
+    """No connection, or no shell, was opened."""
 
 
 class NeedsPassphrase(NotConnected):
     """The key file is encrypted: ask for its passphrase."""
 
     def __init__(self) -> None:
-        super().__init__("The key file needs its passphrase.")
+        super().__init__("The key file needs its passphrase.", "credential_unavailable", method="file")
 
 
 ONWARD = ("The jump host did not open the way on: it may not reach the server, or may not allow forwarding "
@@ -70,7 +80,8 @@ async def server_key(address: str, port: int, types: Sequence[str] = (), timeout
         return await _look(address, port, algorithms(types), timeout, via)
     except asyncssh.KeyExchangeFailed:
         if not types:
-            raise NotReached("The server and Turbops share no key exchange or host key algorithm.") from None
+            raise NotReached("The server and Turbops share no key exchange or host key algorithm.",
+                             "no_common_algorithm") from None
     return await _look(address, port, [], timeout, via)
 
 
@@ -86,13 +97,13 @@ async def _look(address: str, port: int, algs: list[str], timeout: float, via=No
     except asyncssh.KeyExchangeFailed:
         raise
     except asyncssh.ChannelOpenError:
-        raise NotReached(ONWARD) from None
+        raise NotReached(ONWARD, "forwarding_refused") from None
     except (asyncio.TimeoutError, TimeoutError):
-        raise NotReached(f"No answer within {timeout:g} seconds.") from None
+        raise NotReached(f"No answer within {timeout:g} seconds.", "timeout", seconds=timeout) from None
     except (OSError, asyncssh.Error) as e:
-        raise NotReached(f"The server could not be reached ({type(e).__name__}).") from None
+        raise NotReached(f"The server could not be reached ({type(e).__name__}).", "unreachable") from None
     if seen.shown is None:
-        raise NotReached("The server showed no key.")
+        raise NotReached("The server showed no key.", "unreachable")
     return seen.shown.public_data
 
 
@@ -108,15 +119,17 @@ def load_key(path: str | Path, passphrase: str | None = None) -> asyncssh.SSHKey
     try:
         return asyncssh.read_private_key(Path(path).expanduser(), passphrase)
     except FileNotFoundError:
-        raise NotConnected("The key file does not exist.") from None
+        raise NotConnected("The key file does not exist.", "credential_unavailable", method="file") from None
     except OSError as e:
-        raise NotConnected(f"The key file cannot be read ({type(e).__name__}).") from None
+        raise NotConnected(f"The key file cannot be read ({type(e).__name__}).", "credential_unavailable",
+                           method="file") from None
     except (asyncssh.KeyImportError, asyncssh.KeyEncryptionError) as e:
         if passphrase is None and _needs_passphrase(e):
             raise NeedsPassphrase() from None
         if passphrase is not None and isinstance(e, asyncssh.KeyEncryptionError):
-            raise NotConnected("The passphrase is not the key's.") from None
-        raise NotConnected("The key file is not a private key Turbops can read.") from None
+            raise NotConnected("The passphrase is not the key's.", "credential_unavailable", method="file") from None
+        raise NotConnected("The key file is not a private key Turbops can read.", "credential_unavailable",
+                           method="file") from None
 
 
 async def agent_keys(fingerprint: str = "", timeout: float = AGENT_TIMEOUT) -> tuple[object, list]:
@@ -126,16 +139,17 @@ async def agent_keys(fingerprint: str = "", timeout: float = AGENT_TIMEOUT) -> t
     try:
         agent = await asyncio.wait_for(asyncssh.connect_agent(), timeout)
     except (asyncio.TimeoutError, TimeoutError):
-        raise NotConnected("The SSH agent did not answer.") from None
+        raise NotConnected("The SSH agent did not answer.", "credential_unavailable", method="agent") from None
     except (OSError, asyncssh.Error):
         agent = None
     if agent is None:
-        raise NotConnected("No SSH agent is running, or Turbops cannot reach it.")
+        raise NotConnected("No SSH agent is running, or Turbops cannot reach it.", "credential_unavailable",
+                           method="agent")
     try:
         keys = list(await asyncio.wait_for(agent.get_keys(), timeout))
     except (asyncio.TimeoutError, TimeoutError, OSError, asyncssh.Error):
         agent.close()
-        raise NotConnected("The SSH agent did not answer.") from None
+        raise NotConnected("The SSH agent did not answer.", "credential_unavailable", method="agent") from None
     except BaseException:  # cancelled: the agent is let go all the same
         agent.close()
         raise
@@ -144,7 +158,7 @@ async def agent_keys(fingerprint: str = "", timeout: float = AGENT_TIMEOUT) -> t
     if not keys:
         agent.close()
         raise NotConnected("The SSH agent does not hold the key chosen for this server." if fingerprint else
-                           "The SSH agent holds no keys. Add one with ssh-add.")
+                           "The SSH agent holds no keys. Add one with ssh-add.", "credential_unavailable", method="agent")
     return agent, keys
 
 
@@ -182,15 +196,16 @@ async def _login(address: str, port: int, user: str, host_key: bytes, keys: Sequ
             preferred_auth="publickey", password=None, login_timeout=timeout, connect_timeout=timeout,
             keepalive_interval=KEEPALIVE, keepalive_count_max=3)
     except asyncssh.HostKeyNotVerifiable:
-        raise NotConnected("The server showed another host key than the one just checked. Not connected.") from None
+        raise NotConnected("The server showed another host key than the one just checked. Not connected.",
+                           "host_key_changed") from None
     except asyncssh.PermissionDenied:
-        raise NotConnected(f"The server refused the key for {user}.") from None
+        raise NotConnected(f"The server refused the key for {user}.", "auth_failed") from None
     except asyncssh.ChannelOpenError:
-        raise NotConnected(ONWARD) from None
+        raise NotConnected(ONWARD, "forwarding_refused") from None
     except (asyncio.TimeoutError, TimeoutError):
-        raise NotConnected(f"No answer within {timeout:g} seconds.") from None
+        raise NotConnected(f"No answer within {timeout:g} seconds.", "timeout", seconds=timeout) from None
     except (OSError, asyncssh.Error) as e:
-        raise NotConnected(f"The connection failed ({type(e).__name__}).") from None
+        raise NotConnected(f"The connection failed ({type(e).__name__}).", "unreachable") from None
     owner.via = via
     if via is not None and connection.is_closed():  # it ended before it was owned
         via.close()
@@ -205,8 +220,24 @@ async def open_connection(address: str, port: int, user: str, host_key: bytes, k
     return await _login(address, port, user, host_key, keys, timeout, via)
 
 
+_CLOSED_HERE: weakref.WeakSet = weakref.WeakSet()
+
+
+def closing(connection) -> None:
+    """Note that Turbops itself is closing ``connection``: when it ends, it was closed, not lost."""
+    if connection is not None:
+        _CLOSED_HERE.add(connection)
+
+
+def closed_here(connection) -> bool:
+    """Whether Turbops closed ``connection`` (with ``close_connection``, or by closing its shell), rather than
+    the connection being lost: the network, the server, or a jump host in between."""
+    return connection in _CLOSED_HERE
+
+
 async def close_connection(connection, grace: float = CLOSE_GRACE) -> None:
     """Close ``connection`` within ``grace`` seconds, then drop it. Never raises."""
+    closing(connection)
     try:
         connection.close()
         await asyncio.wait_for(connection.wait_closed(), grace)
@@ -221,7 +252,8 @@ RUN_LIMIT = 256 * 1024  # bytes kept of a command's output, on each of stdout an
 @dataclass(frozen=True)
 class Ran:
     """What a command gave: its exit status (None when the server sent none), its output cut at ``RUN_LIMIT``
-    bytes each, and whether it was cut or ran out of time. ``failure`` is a fixed text when it could not run."""
+    bytes each, and whether it was cut or ran out of time. ``failure`` is a fixed text when it could not run.
+    ``started`` says the server accepted the command."""
 
     status: int | None
     stdout: bytes = b""
@@ -229,6 +261,13 @@ class Ran:
     cut: bool = False
     timed_out: bool = False
     failure: str | None = None
+    started: bool = False
+
+    @property
+    def unknown(self) -> bool:
+        """The command started and its end was never seen (the connection was cut, or time ran out): whether it
+        ran to the end, and what it did, is unknown. Never read as a failure, and never as a success."""
+        return self.started and self.status is None and not self.cut
 
 
 class _Collector(asyncssh.SSHClientSession):
@@ -284,13 +323,13 @@ async def run(connection, argv: Sequence[str], timeout: float, limit: int = RUN_
     except (asyncio.TimeoutError, TimeoutError):
         chan.close()
         return Ran(collector.status, bytes(collector.out[None]),
-                   bytes(collector.out[asyncssh.EXTENDED_DATA_STDERR]), collector.cut, timed_out=True)
+                   bytes(collector.out[asyncssh.EXTENDED_DATA_STDERR]), collector.cut, timed_out=True, started=True)
     except BaseException:
         chan.close()
         raise
     failure = "The connection was lost." if lost is not None and not collector.cut else None
     return Ran(collector.status, bytes(collector.out[None]), bytes(collector.out[asyncssh.EXTENDED_DATA_STDERR]),
-               collector.cut, failure=failure)
+               collector.cut, failure=failure, started=True)
 
 
 # ---------------------------------------------------------------------------------------------- the shell
@@ -310,13 +349,14 @@ async def open_shell(address: str, port: int, user: str, host_key: bytes, keys: 
                                       term_size=(cols, rows), encoding=None, window=MAX_AHEAD), timeout)
     except asyncssh.ChannelOpenError:
         _drop(connection)
-        raise NotConnected("The server refused to open a shell.") from None
+        raise NotConnected("The server refused to open a shell.", "session_refused") from None
     except (asyncio.TimeoutError, TimeoutError):
         _drop(connection)
-        raise NotConnected(f"No answer within {timeout:g} seconds.") from None
+        raise NotConnected(f"No answer within {timeout:g} seconds.", "timeout", seconds=timeout) from None
     except (OSError, asyncssh.Error) as e:
         _drop(connection)
-        raise NotConnected(f"The connection failed ({type(e).__name__}).") from None
+        raise NotConnected(f"The connection failed ({type(e).__name__}).", "connection_lost",
+                           stage="before") from None
     except BaseException:
         _drop(connection)
         raise
@@ -325,6 +365,7 @@ async def open_shell(address: str, port: int, user: str, host_key: bytes, keys: 
 
 
 def _drop(connection) -> None:
+    closing(connection)
     if connection is not None:
         connection.abort()
 
@@ -478,6 +519,7 @@ class SshChannel:
     async def _close_connection(self, deadline: float) -> None:
         loop = asyncio.get_running_loop()
         self.connection_closed_by_turbops = True
+        closing(self.connection)
         try:
             if self.connection is not None:
                 self.connection.close()

@@ -114,9 +114,10 @@ def where(host: Host, via: str | None = None) -> str:
     return f"{host.id}: {host.address}:{host.port}" + (f" (through {via})" if via else "")
 
 
-async def fetch(app, host: Host, via=None, via_id: str | None = None) -> bytes | None:
+async def fetch(app, host: Host, via=None, via_id: str | None = None, why=None) -> bytes | None:
     """The key the server shows, reached directly or through ``via`` (the connection to the jump host
-    ``via_id``), or None after saying why it could not be had."""
+    ``via_id``), or None after saying why it could not be had (and noting it in ``why``, a
+    ``connections.Why``)."""
     from turbops.transport.ssh import NotReached, server_key  # AsyncSSH loads only when needed
 
     entries, _ = files(app)
@@ -125,15 +126,22 @@ async def fetch(app, host: Host, via=None, via_id: str | None = None) -> bytes |
             return await server_key(host.address, host.port, hostkeys.known_types(entries, host.address, host.port),
                                     via=via)
     except NotReached as e:
+        if why is not None:
+            why.error(e)
         await app.run_dialog(information("Not reached", f"{where(host, via_id)}\n{e}"))
         return None
 
 
-async def check(app, host: Host, via=None, via_id: str | None = None) -> bytes | None:
+async def check(app, host: Host, via=None, via_id: str | None = None, why=None) -> bytes | None:
     """Check ``host``'s key, reached directly or through ``via``, the connection to its jump host ``via_id``.
-    Returns the key when it is trusted (now or before), None when it is not. The key is looked up in known_hosts
-    under the host's own address and port, as OpenSSH does behind a jump host."""
-    blob = await fetch(app, host, via, via_id)
+    Returns the key when it is trusted (now or before), None when it is not, noting why in ``why`` (a
+    ``connections.Why``) when given. The key is looked up in known_hosts under the host's own address and port,
+    as OpenSSH does behind a jump host."""
+    def note(result: str, reason: str, **details) -> None:
+        if why is not None:
+            why.set(result, reason, **details)
+
+    blob = await fetch(app, host, via, via_id, why)
     if blob is None:
         return None
     verdict = hostkeys.classify(*files(app), host.address, host.port, blob)
@@ -141,10 +149,12 @@ async def check(app, host: Host, via=None, via_id: str | None = None) -> bytes |
         app.hint(f"{host.id}: the host key matches known_hosts ({verdict.fingerprint}).")
         return blob
     if verdict.state.blocks:
+        note("failure", f"host_key_{verdict.state.value}", fingerprint=verdict.fingerprint)
         await app.run_dialog(information("STOP", blocked_text(host, verdict, via_id)))
         return None
     dialog = TrustDialog(host, verdict, via_id)
     if await app.run_dialog(dialog) != Command.OK or dialog.value != "yes":
+        note("cancelled", "host_key_unknown", fingerprint=verdict.fingerprint)
         app.hint("Not trusted. Nothing was saved.")
         return None
     again = hostkeys.classify(*files(app), host.address, host.port, blob)  # the files may have changed meanwhile

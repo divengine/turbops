@@ -1,7 +1,7 @@
 # Audit: design
 
 Status: the minimal store is in place (roadmap step S3): the database `turbops.db` in Turbops's folder, its
-`audit` table, and `host.trust`. The full store comes in C7. See the [roadmap](roadmap.md).
+`audit` table, `host.trust`, `tunnel.open` (T2) and `connection.open` (C3). The full store comes in C7. See the [roadmap](roadmap.md).
 
 ## A record
 
@@ -38,6 +38,10 @@ type. A new code is a change to this document and its tests.
 | `connection_lost` | `stage` (`before`, `during` or `after`) |
 | `not_confirmed` | none |
 | `listen_failed` | none |
+| `credential_unavailable` | `method`: no agent, the agent holds no fitting key, or the key file cannot be read or unlocked |
+| `forwarding_refused` | none: a jump host did not open the way on to the next hop |
+| `session_refused` | none: the server refused to open a shell |
+| `no_common_algorithm` | none |
 | `internal` | none |
 
 **Why not free text:** an error message from a server or a library can contain
@@ -87,6 +91,40 @@ addresses are not recorded. The record stays started while the tunnel is open an
 
 A tunnel whose started record cannot be written is not opened. A tunnel open when Turbops stopped without
 closing it reads as `unknown`.
+
+## Connections (C3)
+
+Every attempt to log in to a server is recorded as `connection.open`, version 1, effect `read`: opening a
+connection changes nothing on the server (what is then typed in a console is never recorded). The host, its port
+and its jump chain, and two parameters: `purpose` (`console`, `health` or `check`, the last for Servers > Check
+host key behind a jump host) and `method` (`agent` or `file`). The record is started before the first server is
+asked; because the operation only reads, a connection whose record cannot be written still opens, and a hint
+says so. It stays started while the connection is open:
+
+| How it ends | Result | Reason |
+|---|---|---|
+| Closed by Turbops: the console closed, the health window closed, on exit | `success` | none |
+| Lost: the network, the server, or a jump host in between | `failure` | `connection_lost`, stage `during` |
+| A host key that blocks, on any hop | `failure` | `host_key_changed`, `host_key_revoked`, `host_key_conflict` or `host_key_unsupported`, with the fingerprint |
+| An unknown key not trusted | `cancelled` | `host_key_unknown`, with the fingerprint |
+| The passphrase dialog cancelled | `cancelled` | `cancelled_by_user` |
+| No usable credential | `failure` | `credential_unavailable`, with the method |
+| The server refused the key | `failure` | `auth_failed`, with the method |
+| No answer in time, or not reached | `failure` | `timeout` with the seconds, or `unreachable` |
+| A jump host that does not forward | `failure` | `forwarding_refused` |
+| The shell refused, or the connection lost before it opened | `failure` | `session_refused`, or `connection_lost` stage `before` |
+
+A refusal that needs no server (a `keyring:` credential, jump hosts not in the inventory) asks no server and
+records nothing. A connection open when Turbops stopped without closing it reads as `unknown`. Turbops gives the
+records of the connections it closes on exit a few seconds to end.
+
+These reasons come from the transport's typed errors (`NotReached`, `NotConnected`): each carries the text shown
+once on the screen and, apart, the reason code and its typed details. Only the code and the details are recorded.
+
+**A command cut halfway is unknown.** A command run without a terminal (`transport.ssh.run`, used by the health
+panel and, from C2, by operations) whose server accepted it, but whose end was never seen because the connection
+was cut or time ran out, is `unknown`: it may have run to the end, or done part of its work. It is never read as
+a failure, and never as a success.
 
 ## Which step gives what
 

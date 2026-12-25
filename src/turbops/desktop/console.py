@@ -17,7 +17,7 @@ from turboframe.ui.console import ConsoleWindow
 from turboframe.ui.dialogs import TVDialog, information
 
 from turbops.core.inventory import Host
-from turbops.desktop import trust, tunnels
+from turbops.desktop import connections, trust, tunnels
 
 SCROLLBACK = 5000
 TRIES = 3  # passphrases asked before giving up
@@ -92,9 +92,13 @@ class ServerConsole(ConsoleWindow):
             asyncio.ensure_future(self.channel.close())
 
 
-async def keys(app, host: Host):
-    """``(agent, keys)`` to log in to ``host`` with, or None after saying why not. A passphrase is asked when
-    the key file needs one, used to read it, and dropped."""
+async def keys(app, host: Host, why=None):
+    """``(agent, keys)`` to log in to ``host`` with, or None after saying why not (and noting it in ``why``, a
+    ``connections.Why``). A passphrase is asked when the key file needs one, used to read it, and dropped."""
+    def note(result: str, reason: str, **details) -> None:
+        if why is not None:
+            why.set(result, reason, **details)
+
     from turbops.transport.ssh import NeedsPassphrase, NotConnected, agent_keys, load_key
 
     credential = host.credential
@@ -107,6 +111,7 @@ async def keys(app, host: Host):
         try:
             return await agent_keys(credential.target)
         except NotConnected as e:
+            note("failure", e.reason, **e.details)
             await app.run_dialog(information("Not connected", f"{host.id}: {e}"))
             return None
     try:
@@ -114,12 +119,14 @@ async def keys(app, host: Host):
     except NeedsPassphrase:
         pass
     except NotConnected as e:
+        note("failure", e.reason, **e.details)
         await app.run_dialog(information("Not connected", f"{host.id}: {e}"))
         return None
     problem = ""
     for _ in range(TRIES):
         dialog = PassphraseDialog(host, problem)
         if await app.run_dialog(dialog) != Command.OK:
+            note("cancelled", "cancelled_by_user")
             return None
         passphrase, dialog.value = dialog.value, ""
         try:
@@ -128,6 +135,7 @@ async def keys(app, host: Host):
             problem = str(e)
         finally:
             passphrase = None
+    note("failure", "credential_unavailable", method="file")
     await app.run_dialog(information("Not connected", f"{host.id}: the passphrase was wrong {TRIES} times."))
     return None
 
@@ -147,7 +155,7 @@ def hops(app, host: Host) -> tuple[Host, ...] | None:
         return None
 
 
-async def reach(app, host: Host, last):
+async def reach(app, host: Host, last, purpose: str = "console"):
     """Log in to ``host``, through its jump hosts first when it has any (docs/console.md, "Jump hosts"), and
     return what ``last(hop, host_key, keys, via)`` opens on it: a shell, or a connection with no shell. Or None,
     after saying why not, with nothing left open.
@@ -155,7 +163,10 @@ async def reach(app, host: Host, last):
     Every hop is a server like any other: its key checked against known_hosts (and trusted, if new and you say
     so), its own credential read, then a login through the hop before it. No agent is forwarded: the agent, or
     the key file, stays on this machine and signs each login from here. Each connection owns the one it goes
-    through, so closing the last closes the whole chain."""
+    through, so closing the last closes the whole chain.
+
+    The attempt is recorded as ``connection.open`` for ``purpose`` (docs/audit.md, "Connections"): started
+    before the first server is asked, ended with the reason it was not opened, or, once open, when it closes."""
     from turbops.transport.ssh import NotConnected, close_connection, open_connection
 
     chain = hops(app, host)
@@ -167,14 +178,16 @@ async def reach(app, host: Host, last):
         if hop.credential.kind == "keyring":
             await keys(app, hop)
             return None
+    record = connections.start(app, host, tuple(h.id for h in chain[:-1]), purpose)
+    why = connections.Why()
     via, via_id = None, None
     try:
         for hop in chain:
             final = hop is chain[-1]
-            blob = await trust.check(app, hop, via, via_id)
+            blob = await trust.check(app, hop, via, via_id, why=why)
             if blob is None:
                 break
-            found = await keys(app, hop)
+            found = await keys(app, hop, why)
             if found is None:
                 break
             agent, login = found
@@ -185,6 +198,7 @@ async def reach(app, host: Host, last):
                                     open_connection(hop.address, hop.port, hop.user, blob, login, via=via))
             except NotConnected as e:
                 problem = str(e)
+                why.error(e, **({"method": hop.credential.kind} if e.reason == "auth_failed" else {}))
             finally:
                 login = None
                 if agent is not None:
@@ -193,12 +207,16 @@ async def reach(app, host: Host, last):
                 await app.run_dialog(information("Not connected", f"{_named(hop, via_id)}\n{problem}"))
                 break
             if final:
+                connections.watch(app, record, opened)
                 return opened
             via, via_id = opened, hop.id
     except BaseException:  # cancelled: what was opened is closed all the same
+        why.set("cancelled", "cancelled_by_user")
+        connections.not_opened(record, why)
         if via is not None:
             await close_connection(via)
         raise
+    connections.not_opened(record, why)
     if via is not None:
         await close_connection(via)
     return None
@@ -248,7 +266,7 @@ async def check_key(app, host: Host) -> bytes | None:
     def connection(hop, blob, login, via):
         return open_connection(hop.address, hop.port, hop.user, blob, login, via=via)
 
-    via = await reach(app, chain[-2], connection)
+    via = await reach(app, chain[-2], connection, "check")
     if via is None:
         return None
     try:
