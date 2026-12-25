@@ -14,11 +14,12 @@ Select it in the server list and press Enter (or Servers > Connect). In this ord
    reads the key file; if it is locked, its passphrase is asked, hidden, used to read the key and not kept
    (the line is emptied whether you accept or cancel). The agent has 10 seconds to answer, and is let go if it
    does not or you cancel.
-   A wrong passphrase is asked again, three times at most.
+   A wrong passphrase is asked again, three times at most. `password:` asks the server's password, hidden,
+   when you connect; it is used for that one login and not kept.
 3. **Login.** The connection accepts only the key checked in step 1: if the server shows another one meanwhile,
    it ends before logging in. Logging in and opening the shell with its terminal each have a 15-second limit.
-   Only the keys of step 2 are tried. Nothing else of your SSH setup is read: no
-   `~/.ssh/config`, no default key files, no password, no agent forwarding. The agent is let go once logged in.
+   Only the keys of step 2 are tried, or only the password, by password or keyboard-interactive login. Nothing
+   else of your SSH setup is read: no `~/.ssh/config`, no default key files, no agent forwarding. The agent is let go once logged in.
 4. **Window.** The window opens only once the shell is open, so a refusal is said in a dialog and leaves no
    empty window; if the window itself cannot be opened, the session is closed and a dialog says so. The
    terminal is `xterm-256color` at the window's size, with 5000 lines of history.
@@ -36,7 +37,8 @@ the first jump host to the server you opened:
    when you type yes; the dialog says which jump host it came through. A changed, revoked or conflicting key
    stops the whole chain. So a hostile jump host cannot pass off another server: the final server's key is
    checked just as if you connected to it directly.
-2. **Its own credential**, from its own inventory entry: the agent, or a key file and its passphrase.
+2. **Its own credential**, from its own inventory entry: the agent, a key file and its passphrase, or a
+   password.
 3. **The login**, through the connection to the hop before (an SSH `direct-tcpip` channel, what `ssh -J` uses).
    The jump host must allow forwarding (`AllowTcpForwarding`); if it does not, or cannot reach the next hop,
    Turbops says so in fixed words.
@@ -49,7 +51,7 @@ closes the hops already open. Tunnels and the health panel use the final connect
 jump hosts too. Servers > Check host key on a server behind a jump host logs in to the jump hosts first,
 checks the server's key through them, and closes them.
 
-Each hop is a separate login, so a server behind two jump hosts asks for up to three passphrases. A jump
+Each hop is a separate login, so a server behind two jump hosts asks for up to three passphrases or passwords. A jump
 connection is not shared between consoles yet: two consoles behind the same jump host log in to it twice.
 
 ## A local console

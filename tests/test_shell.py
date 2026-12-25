@@ -67,7 +67,8 @@ async def until(channel, text):
 
 
 def shell(port, keys=(USER_KEY,), host_key=HOST.public_data, cols=100, rows=30):
-    return ssh.open_shell("127.0.0.1", port, "ops", host_key, list(keys), cols, rows, timeout=10)
+    login = keys if isinstance(keys, ssh.Password) else list(keys)
+    return ssh.open_shell("127.0.0.1", port, "ops", host_key, login, cols, rows, timeout=10)
 
 
 def test_a_shell_with_a_terminal_its_input_and_status():
@@ -389,3 +390,68 @@ def test_a_connection_not_opened_records_its_typed_reason_and_an_unwritable_reco
     desk.home.database.unlink()
     desk.home.database.mkdir()  # cannot be opened as a database
     assert connections.start(desk, host, (), "console") is None and "could not be written" in desk.hints[-1]
+
+
+class PasswordServer(Server):
+    def password_auth_supported(self):
+        return True
+
+    def validate_password(self, username, password):
+        return username == "ops" and password == "s3cret"
+
+
+class KbdIntServer(Server):
+    def kbdint_auth_supported(self):
+        return True
+
+    def get_kbdint_challenge(self, username, lang, submethods):
+        return "", "", "", [("Password: ", False)]
+
+    def validate_kbdint_response(self, username, responses):
+        return username == "ops" and responses == ["s3cret"]
+
+
+@pytest.mark.parametrize("factory", [PasswordServer, KbdIntServer])
+def test_a_password_logs_in_by_password_or_keyboard_interactive(factory):
+    async def go():
+        server = await asyncssh.listen("127.0.0.1", 0, server_host_keys=[HOST], server_factory=factory,
+                                       process_factory=fake_shell, encoding="utf-8", line_editor=False)
+        port = server.sockets[0].getsockname()[1]
+        try:
+            channel = await shell(port, keys=ssh.Password("s3cret"))
+            await until(channel, "size=")
+            await channel.close()
+            with pytest.raises(ssh.NotConnected, match="refused the password for ops") as e:
+                await shell(port, keys=ssh.Password("wrong"))
+            assert e.value.reason == "auth_failed" and "wrong" not in str(e.value)
+            with pytest.raises(ssh.NotConnected, match="no password") as e:
+                await shell(port, keys=ssh.Password(""))
+            assert (e.value.reason, e.value.details) == ("credential_unavailable", {"method": "password"})
+        finally:
+            server.close()
+            await server.wait_closed()
+    asyncio.run(asyncio.wait_for(go(), 60))
+    assert "s3cret" not in repr(ssh.Password("s3cret")) and "s3cret" not in str(ssh.Password("s3cret"))
+
+
+def test_a_server_with_another_host_key_never_gets_the_password():
+    tried = []
+
+    class Listening(PasswordServer):
+        def validate_password(self, username, password):
+            tried.append(password)
+            return False
+
+    async def go():
+        server = await asyncssh.listen("127.0.0.1", 0, server_host_keys=[HOST], server_factory=Listening)
+        port = server.sockets[0].getsockname()[1]
+        try:
+            other = asyncssh.generate_private_key("ssh-ed25519").public_data
+            with pytest.raises(ssh.NotConnected) as e:
+                await shell(port, keys=ssh.Password("s3cret"), host_key=other)
+            assert e.value.reason == "host_key_changed"
+        finally:
+            server.close()
+            await server.wait_closed()
+    asyncio.run(asyncio.wait_for(go(), 60))
+    assert tried == []

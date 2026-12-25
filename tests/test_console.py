@@ -11,7 +11,7 @@ from test_hostkeys import K1
 from turbops.core.home import Home
 from turbops.desktop import console, trust
 from turbops.desktop.app import CM_CONNECT, TurbopsApp
-from turbops.desktop.console import PassphraseDialog
+from turbops.desktop.console import PassphraseDialog, PasswordDialog
 from turbops.transport import ssh
 
 INVENTORY = """\
@@ -28,6 +28,10 @@ credential = "file:{key}"
 address = "vault.test"
 user = "ops"
 credential = "keyring:turbops/vault"
+[hosts.lab]
+address = "lab.test"
+user = "root"
+credential = "password:"
 """
 USER_KEY = ssh.asyncssh.generate_private_key("ssh-ed25519")
 
@@ -78,7 +82,8 @@ def world(tmp_path, monkeypatch):
             raise state["refuse"]
         if state["refuse"]:
             raise ssh.NotConnected(state["refuse"])
-        state["opened"].append((address, port, user, host_key, list(keys), (cols, rows)))
+        login = keys if isinstance(keys, ssh.Password) else list(keys)
+        state["opened"].append((address, port, user, host_key, login, (cols, rows)))
         state["via"] = via
         channel = FakeChannel()
         state["channels"].append(channel)
@@ -204,6 +209,32 @@ def test_a_locked_key_file_asks_its_passphrase_again_when_wrong(world):
         (_, port, user, _, keys, _), = world["opened"]
         assert (port, user) == (2222, "admin") and keys[0].public_data == USER_KEY.public_data
         assert second[0].value == "" and second[0].answer.data == "" and len(console.consoles(app)) == 1
+    run(world, check)
+
+
+def test_a_password_is_asked_hidden_used_once_and_not_kept(world):
+    async def check(app, pilot):
+        await connect(app, pilot, "lab")
+        dialog, = dialogs(app, PasswordDialog)
+        assert dialog.answer.password and "root@lab.test" in dialog.text
+        dialog.answer.data = "s3cret"
+        dialog.answer.focus()
+        await pilot.press("enter")
+        await settle(pilot)
+        (_, _, user, _, login, _), = world["opened"]
+        assert user == "root" and isinstance(login, ssh.Password) and login.value == "s3cret"
+        assert "s3cret" not in repr(login) and dialog.value == "" and dialog.answer.data == ""
+        assert len(console.consoles(app)) == 1
+    run(world, check)
+
+
+def test_cancelling_the_password_connects_nothing(world):
+    async def check(app, pilot):
+        await connect(app, pilot, "lab")
+        dialog, = dialogs(app, PasswordDialog)
+        await pilot.press("escape")
+        await settle(pilot)
+        assert not world["opened"] and not console.consoles(app)
     run(world, check)
 
 

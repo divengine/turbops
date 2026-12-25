@@ -33,7 +33,7 @@ TYPES = {  # a type is a check: a value that fails it is refused
     "algorithm": lambda v: isinstance(v, str) and bool(_ALGORITHM.match(v)),
     "line": lambda v: type(v) is int and 0 <= v < 10**9,
     "seconds": lambda v: type(v) in (int, float) and 0 <= v < 10**7,
-    "method": lambda v: v in ("agent", "file", "keyring"),
+    "method": lambda v: v in ("agent", "file", "password", "keyring"),
     "stage": lambda v: v in ("before", "during", "after"),
     "id": lambda v: isinstance(v, str) and bool(_ID.match(v)),
     "side": lambda v: v in ("local", "remote"),

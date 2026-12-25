@@ -162,6 +162,21 @@ async def agent_keys(fingerprint: str = "", timeout: float = AGENT_TIMEOUT) -> t
     return agent, keys
 
 
+class Password:
+    """A password to log in with, passed where keys go. It is held only while logging in, and its text form
+    never shows it."""
+
+    __slots__ = ("value",)
+
+    def __init__(self, value: str) -> None:
+        self.value = value
+
+    def __repr__(self) -> str:
+        return "Password(...)"
+
+    __str__ = __repr__
+
+
 # ---------------------------------------------------------------------------------------------- the login
 class _Through(asyncssh.SSHClient):
     """A connection made through a jump host owns the connection to it: when this one ends, for any reason, that
@@ -177,29 +192,35 @@ class _Through(asyncssh.SSHClient):
 
 
 async def _login(address: str, port: int, user: str, host_key: bytes, keys: Sequence, timeout: float, via=None):
-    """A connection to ``address``:``port`` as ``user``, logged in with ``keys`` only, the server showing
-    ``host_key``. With ``via``, through that connection to a jump host, which the new connection then owns.
+    """A connection to ``address``:``port`` as ``user``, logged in with ``keys`` only (or a ``Password``, by
+    password or keyboard-interactive login), the server showing ``host_key``. With ``via``, through that
+    connection to a jump host, which the new connection then owns.
     Raises ``NotConnected`` with a fixed text; nothing of its own is left open then, and the caller closes ``via``
     (closing it twice does no harm)."""
     try:
         trusted = decode_ssh_public_key(host_key)
     except (asyncssh.KeyImportError, ValueError):
         raise NotConnected("The checked host key cannot be used.") from None
-    if not keys:
+    password = keys.value if isinstance(keys, Password) else None
+    if password is None and not keys:
         raise NotConnected("There is no key to log in with.")
+    if password is not None and not password:
+        raise NotConnected("There is no password to log in with.", "credential_unavailable", method="password")
     owner = _Through()
     try:
         connection = await asyncssh.connect(
             address, port, tunnel=via, client_factory=lambda: owner, username=user,
             known_hosts=([trusted], [], []), config=None, agent_path=None,
-            agent_forwarding=False, client_keys=list(keys), passphrase=None, ignore_encrypted=True,
-            preferred_auth="publickey", password=None, login_timeout=timeout, connect_timeout=timeout,
+            agent_forwarding=False, client_keys=None if password is not None else list(keys), passphrase=None,
+            ignore_encrypted=True, preferred_auth="publickey" if password is None else "keyboard-interactive,password",
+            password=password, login_timeout=timeout, connect_timeout=timeout,
             keepalive_interval=KEEPALIVE, keepalive_count_max=3)
     except asyncssh.HostKeyNotVerifiable:
         raise NotConnected("The server showed another host key than the one just checked. Not connected.",
                            "host_key_changed") from None
     except asyncssh.PermissionDenied:
-        raise NotConnected(f"The server refused the key for {user}.", "auth_failed") from None
+        raise NotConnected(f"The server refused the {'password' if password is not None else 'key'} for {user}.",
+                           "auth_failed") from None
     except asyncssh.ChannelOpenError:
         raise NotConnected(ONWARD, "forwarding_refused") from None
     except (asyncio.TimeoutError, TimeoutError):
@@ -339,7 +360,8 @@ async def open_shell(address: str, port: int, user: str, host_key: bytes, keys: 
 
     The server must show ``host_key``, the key checked against known_hosts just before (docs/hostkeys.md): any
     other key ends the connection before logging in. Nothing of the user's SSH setup is read: no
-    ``~/.ssh/config``, no default key files, no known_hosts of its own, no password, no agent forwarding. With
+    ``~/.ssh/config``, no default key files, no known_hosts of its own, no agent forwarding. ``keys`` may be a
+    ``Password`` instead. With
     ``via``, through that connection to a jump host, closed with the shell's connection."""
     connection = await _login(address, port, user, host_key, keys, timeout, via)
     channel = SshChannel()

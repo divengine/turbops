@@ -67,8 +67,9 @@ class InventoryError(Exception):
 
 @dataclass(frozen=True)
 class CredentialRef:
-    """Where a secret is, never the secret: agent: (any key), agent:SHA256:... (one key), file:PATH or
-    keyring:SERVICE/NAME. It is turned into a secret only while connecting, not here."""
+    """Where a secret is, never the secret: agent: (any key), agent:SHA256:... (one key), file:PATH,
+    password: (asked when connecting) or keyring:SERVICE/NAME. It is turned into a secret only while connecting,
+    not here."""
 
     kind: str
     target: str = ""
@@ -80,12 +81,14 @@ class CredentialRef:
     def parse(cls, text: str) -> CredentialRef:
         """Checks only how it is written; the error never repeats it."""
         kind, colon, target = text.partition(":")
-        if not colon or kind not in ("agent", "file", "keyring"):
-            raise ValueError("must start with agent:, file: or keyring:")
+        if not colon or kind not in ("agent", "file", "password", "keyring"):
+            raise ValueError("must start with agent:, file:, password: or keyring:")
         if not target.isprintable():
             raise ValueError("has control characters")
         if kind == "agent" and target and not _fingerprint(target):
             raise ValueError("agent: takes nothing, or a key's fingerprint as SHA256: and 43 base64 characters")
+        if kind == "password" and target:
+            raise ValueError("password: takes nothing after it: the password is asked when connecting, never written")
         if kind == "file" and not target.strip():
             raise ValueError("file: needs a path")
         if kind == "keyring":

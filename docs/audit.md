@@ -32,13 +32,13 @@ type. A new code is a change to this document and its tests.
 |---|---|
 | `host_key_unknown`, `host_key_changed`, `host_key_revoked`, `host_key_conflict`, `host_key_unsupported` | `fingerprint` |
 | `known_hosts_unreadable` | `line` (a number) |
-| `auth_failed` | `method` (`agent`, `file` or `keyring`) |
+| `auth_failed` | `method` (`agent`, `file`, `password` or `keyring`) |
 | `unreachable`, `timeout` | `seconds` |
 | `cancelled_by_user` | none |
 | `connection_lost` | `stage` (`before`, `during` or `after`) |
 | `not_confirmed` | none |
 | `listen_failed` | none |
-| `credential_unavailable` | `method`: no agent, the agent holds no fitting key, or the key file cannot be read or unlocked |
+| `credential_unavailable` | `method`: no agent, the agent holds no fitting key, the key file cannot be read or unlocked, or an empty password |
 | `forwarding_refused` | none: a jump host did not open the way on to the next hop |
 | `session_refused` | none: the server refused to open a shell |
 | `no_common_algorithm` | none |
@@ -97,7 +97,7 @@ closing it reads as `unknown`.
 Every attempt to log in to a server is recorded as `connection.open`, version 1, effect `read`: opening a
 connection changes nothing on the server (what is then typed in a console is never recorded). The host, its port
 and its jump chain, and two parameters: `purpose` (`console`, `health` or `check`, the last for Servers > Check
-host key and `turbops hosts check` behind a jump host, [cli.md](cli.md)) and `method` (`agent` or `file`). The record is started before the first server is
+host key and `turbops hosts check` behind a jump host, [cli.md](cli.md)) and `method` (`agent`, `file` or `password`). The record is started before the first server is
 asked; because the operation only reads, a connection whose record cannot be written still opens, and a hint
 says so. It stays started while the connection is open:
 
@@ -107,9 +107,9 @@ says so. It stays started while the connection is open:
 | Lost: the network, the server, or a jump host in between | `failure` | `connection_lost`, stage `during` |
 | A host key that blocks, on any hop | `failure` | `host_key_changed`, `host_key_revoked`, `host_key_conflict` or `host_key_unsupported`, with the fingerprint |
 | An unknown key not trusted | `cancelled` | `host_key_unknown`, with the fingerprint |
-| The passphrase dialog cancelled | `cancelled` | `cancelled_by_user` |
+| The passphrase or password dialog cancelled | `cancelled` | `cancelled_by_user` |
 | No usable credential | `failure` | `credential_unavailable`, with the method |
-| The server refused the key | `failure` | `auth_failed`, with the method |
+| The server refused the key or the password | `failure` | `auth_failed`, with the method |
 | No answer in time, or not reached | `failure` | `timeout` with the seconds, or `unreachable` |
 | A jump host that does not forward | `failure` | `forwarding_refused` |
 | The shell refused, or the connection lost before it opened | `failure` | `session_refused`, or `connection_lost` stage `before` |

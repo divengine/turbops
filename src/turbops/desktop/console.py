@@ -33,15 +33,21 @@ class PassphraseDialog(TVDialog):
     PassphraseDialog InputLine { width: 1fr; }
     """
 
+    TITLE, LABEL = "Passphrase", "~P~assphrase"
+
     def __init__(self, host: Host, problem: str = "") -> None:
-        super().__init__(title="Passphrase")
-        self.text = f"{host.id}: the key file {host.credential.target} is locked." + (f"\n{problem}" if problem else "")
+        super().__init__(title=self.TITLE)
+        self.text = self.say(host) + (f"\n{problem}" if problem else "")
         self.answer = InputLine(max_len=1024, password=True)
         self.value = ""
 
+    @staticmethod
+    def say(host: Host) -> str:
+        return f"{host.id}: the key file {host.credential.target} is locked."
+
     def compose_content(self) -> ComposeResult:
         yield Static(self.text, classes="dlg-text", markup=False)
-        yield Label("~P~assphrase", link=self.answer)
+        yield Label(self.LABEL, link=self.answer)
         yield self.answer
         with Horizontal(classes="dlg-buttons"):
             yield Button("O~K~", Command.OK, is_default=True, id="ok")
@@ -57,6 +63,21 @@ class PassphraseDialog(TVDialog):
             self.value = self.answer.data
         self.answer.data = ""
         super().end_modal(command)
+
+
+class PasswordDialog(PassphraseDialog):
+    """The server's password, typed hidden. It is used to log in once and not kept."""
+
+    DEFAULT_CSS = """
+    PasswordDialog { width: 64; height: 11; }
+    PasswordDialog .dlg-text { height: auto; margin-bottom: 1; }
+    PasswordDialog InputLine { width: 1fr; }
+    """
+    TITLE, LABEL = "Password", "~P~assword"
+
+    @staticmethod
+    def say(host: Host) -> str:
+        return f"{host.id}: the password of {host.user}@{host.address}."
 
 
 class ServerConsole(ConsoleWindow):
@@ -94,12 +115,13 @@ class ServerConsole(ConsoleWindow):
 
 async def keys(app, host: Host, why=None):
     """``(agent, keys)`` to log in to ``host`` with, or None after saying why not (and noting it in ``why``, a
-    ``connections.Why``). A passphrase is asked when the key file needs one, used to read it, and dropped."""
+    ``connections.Why``). A passphrase is asked when the key file needs one, used to read it, and dropped. For a
+    ``password:`` credential, ``keys`` is the password, asked here, used for one login and dropped."""
     def note(result: str, reason: str, **details) -> None:
         if why is not None:
             why.set(result, reason, **details)
 
-    from turbops.transport.ssh import NeedsPassphrase, NotConnected, agent_keys, load_key
+    from turbops.transport.ssh import NeedsPassphrase, NotConnected, Password, agent_keys, load_key
 
     credential = host.credential
     if credential.kind == "keyring":
@@ -107,6 +129,13 @@ async def keys(app, host: Host, why=None):
                                                     "credentials come in a later version of Turbops: use the SSH "
                                                     "agent or a key file."))
         return None
+    if credential.kind == "password":
+        dialog = PasswordDialog(host)
+        if await app.run_dialog(dialog) != Command.OK:
+            note("cancelled", "cancelled_by_user")
+            return None
+        password, dialog.value = Password(dialog.value), ""
+        return None, password
     if credential.kind == "agent":
         try:
             return await agent_keys(credential.target)

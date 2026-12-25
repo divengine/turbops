@@ -108,14 +108,16 @@ def _files(home: Home):
     return entries, unreadable
 
 
-def ask_on_terminal(host: Host, problem: str) -> str | None:
-    """A locked key file's passphrase, typed hidden on the terminal; None when there is no terminal to ask on."""
+def ask_on_terminal(host: Host, problem: str, password: bool = False) -> str | None:
+    """A locked key file's passphrase, or with ``password`` the server's password, typed hidden on the terminal;
+    None when there is no terminal to ask on."""
     if not sys.stdin.isatty():
         return None
     if problem:
         print(f"{host.id}: {problem}", file=sys.stderr)
     try:
-        return getpass.getpass(f"{host.id}: passphrase for the key file {host.credential.target}: ")
+        return getpass.getpass(f"{host.id}: password of {host.user}@{host.address}: " if password else
+                               f"{host.id}: passphrase for the key file {host.credential.target}: ")
     except (EOFError, KeyboardInterrupt):
         return None
 
@@ -128,11 +130,17 @@ class _Stop(Exception):
         self.hop, self.reason, self.details = hop, reason, details
 
 
-async def _keys(hop: Host, ask: Callable[[Host, str], str | None]):
-    from turbops.transport.ssh import NeedsPassphrase, NotConnected, agent_keys, load_key
+async def _keys(hop: Host, ask: Callable[..., str | None]):
+    from turbops.transport.ssh import NeedsPassphrase, NotConnected, Password, agent_keys, load_key
 
     credential = hop.credential
     try:
+        if credential.kind == "password":
+            password = ask(hop, "", password=True)
+            if password is None:
+                raise _Stop(hop, "credential_unavailable", "The password is asked on the terminal, and there is "
+                                                           "none to ask it on.", method="password")
+            return None, Password(password)
         if credential.kind == "agent":
             return await agent_keys(credential.target)
         try:
@@ -170,7 +178,7 @@ def _verdict_text(host: Host, verdict) -> str:
     }[verdict.state]
 
 
-async def check_host(home: Home, host_id: str, ask: Callable[[Host, str], str | None] = ask_on_terminal) -> dict:
+async def check_host(home: Home, host_id: str, ask: Callable[..., str | None] = ask_on_terminal) -> dict:
     """Check ``host_id``'s key against known_hosts, through its jump hosts when it has any. Each jump host's key
     must already be trusted. As in the desktop, the login to the last jump host (through the ones before it) is
     recorded as ``connection.open`` for ``check``; the server checked is not logged in to."""
