@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The command line: ``turbops`` opens the desktop (docs/desktop.md)."""
+"""The command line: ``turbops`` opens the desktop (docs/desktop.md); ``turbops hosts`` reads the inventory and
+checks host keys, for scripts too (docs/cli.md)."""
 from __future__ import annotations
 
 import argparse
@@ -19,6 +20,20 @@ def parser() -> argparse.ArgumentParser:
                    help=f"Turbops's folder, with the inventory (default: {home.folder()})")
     p.add_argument("--check", action="store_true",
                    help="check that the desktop, SSH and the console load, then exit; touches no folder")
+    commands = p.add_subparsers(dest="command", metavar="COMMAND")
+    hosts = commands.add_parser("hosts", help="the servers in the inventory (docs/cli.md)",
+                                description="The servers in the inventory. Nothing here changes a file or "
+                                "trusts a key.")
+    actions = hosts.add_subparsers(dest="action", metavar="ACTION", required=True)
+    for name, text in (("list", "every host, resolved"), ("show", "one host, resolved, with its jump hosts"),
+                       ("check", "ask the server for its key and compare it with known_hosts, without logging in "
+                                 "to it; exit 0 correct, 3 unknown, 4 blocked, 1 not checked")):
+        a = actions.add_parser(name, help=text, description=text[0].upper() + text[1:] + ".")
+        if name != "list":
+            a.add_argument("host", metavar="ID", help="the host's id in the inventory")
+        a.add_argument("--json", action="store_true", help="print a JSON document (docs/cli.md)")
+        a.add_argument("--home", metavar="FOLDER", type=Path, default=argparse.SUPPRESS,
+                       help="Turbops's folder, with the inventory")
     return p
 
 
@@ -26,6 +41,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser().parse_args(argv)
     if args.check:
         return check()
+    if args.command == "hosts":
+        from turbops import hosts  # SSH loads only for check
+
+        where = home.Home((args.home or home.folder()).expanduser().absolute())
+        return hosts.run(where, args.action, getattr(args, "host", None), args.json)
     where = home.Home((args.home or home.folder()).expanduser().absolute())
     try:
         where.prepare()
