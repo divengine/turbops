@@ -97,7 +97,7 @@ closing it reads as `unknown`.
 Every attempt to log in to a server is recorded as `connection.open`, version 1, effect `read`: opening a
 connection changes nothing on the server (what is then typed in a console is never recorded). The host, its port
 and its jump chain, and two parameters: `purpose` (`console`, `health` or `check`, the last for Servers > Check
-host key behind a jump host) and `method` (`agent` or `file`). The record is started before the first server is
+host key and `turbops hosts check` behind a jump host, [cli.md](cli.md)) and `method` (`agent` or `file`). The record is started before the first server is
 asked; because the operation only reads, a connection whose record cannot be written still opens, and a hint
 says so. It stays started while the connection is open:
 
@@ -134,7 +134,7 @@ a failure, and never as a success.
 | S3 host keys | The database, the `audit` table and `host.trust`, recorded as above |
 | C2 operations | Result, reason codes, effect, declared safe parameters |
 | C3 connections | Opened, closed, lost, with the jump chain |
-| C4 check | `host.check` |
+| C4 check | Nothing new: asking a server for its key logs in nowhere, and the login to a jump host is `connection.open` for `check` |
 | C6 saved commands | `command.send`: the saved command's id, never the session |
 | C7 audit | All operations, `audit list --json`, retention |
 
