@@ -27,7 +27,7 @@ Host keys (S3): a changed, revoked or conflicting key blocks the connection. A `
 read is reported, never skipped silently. `~/.ssh/known_hosts` is read but never written; new trust goes in
 Turbops's own file.
 
-What the first delivery refuses, saying why: hosts with a jump host, `keyring:` credentials, web mode.
+What the first delivery refuses, saying why: `keyring:` credentials, web mode. Jump hosts came with C1.
 
 ## After the first delivery
 
@@ -35,7 +35,7 @@ The rest of 0.1.0, in this order unless the owner changes it.
 
 | Step | What | Was |
 |---|---|---|
-| C1 | Jump hosts: the final host's key is checked too; no agent forwarding | A8 |
+| C1 | Jump hosts: the final host's key is checked too; no agent forwarding ([console.md](console.md), "Jump hosts"). Done | A8 |
 | C2 | Operations and results: effect, confirmation, timeout, the "unknown" result | A3 |
 | C3 | Connections: keep, close all, typed errors, a cut halfway is "unknown" | A9 |
 | C4 | Command line: list and show hosts, check a host, with JSON | A4, A10 |

@@ -44,6 +44,7 @@ It is part of the Divengine family and uses
 - [Desktop](docs/desktop.md): running `turbops`, its folder and its keys.
 - [Inventory](docs/inventory.md): the hosts file.
 - [Host keys](docs/hostkeys.md): how a server's key is checked and trusted.
+- [Consoles](docs/console.md): a server in a console window, directly or through jump hosts.
 - [Tunnels](docs/tunnels.md): ports forwarded through a server, as `ssh -L` and `ssh -R`.
 - [Health panel](docs/health.md): a server's load, memory, disks, failed units, journal errors, containers and
   certificates, read with standard commands.

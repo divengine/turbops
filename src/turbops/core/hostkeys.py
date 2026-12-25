@@ -202,14 +202,14 @@ def add(path: Path, line: bytes) -> None:
 
 
 def trust(audit: Audit, path: Path, host_id: str, address: str, port: int, blob: bytes,
-          inventory: str | None) -> bool:
+          inventory: str | None, jumps: tuple[str, ...] = ()) -> bool:
     """Trust ``blob`` for the host, after the user's explicit yes: the record is written as started first (if
     it cannot be, AuditError and nothing changes), then the line, then the result (docs/audit.md).
 
     True when the record was completed; False when the key was saved but its result could not be recorded,
     so the record stays started and reads as unknown."""
     line = trust_line(address, port, blob)
-    record = audit.start("host.trust", host=host_id, port=port, inventory=inventory,
+    record = audit.start("host.trust", host=host_id, port=port, inventory=inventory, jumps=jumps,
                          parameters={"fingerprint": fingerprint(blob), "algorithm": key_type(blob)})
     try:
         add(path, line)

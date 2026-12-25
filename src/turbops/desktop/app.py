@@ -30,7 +30,7 @@ from turbops.core.editing import change, put_host, remove_host
 from turbops.core.home import Home
 from turbops.core.inventory import Host, Inventory, InventoryError, load
 from turbops.core.settings import Settings
-from turbops.desktop import console, health, trust, tunnels
+from turbops.desktop import console, health, tunnels
 from turbops.desktop.health import CM_HEALTH, CM_HEALTH_EVERY, CM_HEALTH_REFRESH
 from turbops.desktop.tunnels import CM_CLOSE_TUNNEL, CM_TUNNELS
 from turbops.desktop.servers import Entry, ServerDialog, fields
@@ -296,7 +296,7 @@ class TurbopsApp(ConsoleMixin, DesktopApp):
             elif command == CM_EDIT:
                 await self.edit_server(host)
             elif command == CM_CHECK_KEY:
-                await trust.check(self, host)
+                await console.check_key(self, host)
             elif command == CM_CONNECT:
                 await console.connect(self, host)
             else:

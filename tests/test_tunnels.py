@@ -200,7 +200,7 @@ def desktop(world, monkeypatch):  # noqa: F811
     inventory.write_text(inventory.read_text(encoding="utf-8") + TUNNELS, encoding="utf-8")
     world["channels"], world["tunnels"] = [], []
 
-    async def open_shell(address, port, user, host_key, keys, cols, rows, timeout=15):
+    async def open_shell(address, port, user, host_key, keys, cols, rows, timeout=15, via=None):
         channel = TunnelChannel()
         world["channels"].append(channel)
         return channel

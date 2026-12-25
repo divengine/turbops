@@ -132,33 +132,89 @@ async def keys(app, host: Host):
     return None
 
 
-async def connect(app, host: Host) -> ServerConsole | None:
-    """Open ``host`` in a new console window: its key checked (and trusted, if new and you say so), the
-    credential read, the shell opened. Each refusal is said in a dialog, and no window is left behind."""
-    from turbops.transport.ssh import NotConnected, open_shell
+def _named(host: Host, via_id: str | None) -> str:
+    return f"{host.id}: {host.user}@{host.address}:{host.port}" + (f" (through {via_id})" if via_id else "")
 
-    if host.credential.kind == "keyring":
-        await keys(app, host)  # says why not, before asking the server anything
-        return None
-    blob = await trust.check(app, host)  # jump hosts are refused there
-    if blob is None:
-        return None
-    found = await keys(app, host)
-    if found is None:
-        return None
-    agent, login = found
+
+def hops(app, host: Host) -> tuple[Host, ...] | None:
+    """The hosts to log in to for ``host``, first jump first, ending with ``host``; None when its jumps cannot be
+    followed in the inventory."""
+    if not host.jump:
+        return (host,)
     try:
-        with app.busy(f"Connecting to {host.id}"):
-            channel = await open_shell(host.address, host.port, host.user, blob, login, *START)
-    except NotConnected as e:
-        channel, problem = None, str(e)
-    finally:
-        login = None
-        if agent is not None:
-            agent.close()  # logged in or not: the agent is let go before anything else
+        return (*app.inventory.chain(host.id)[:-1], host)
+    except (AttributeError, KeyError, ValueError):
+        return None
+
+
+async def reach(app, host: Host, last):
+    """Log in to ``host``, through its jump hosts first when it has any (docs/console.md, "Jump hosts"), and
+    return what ``last(hop, host_key, keys, via)`` opens on it: a shell, or a connection with no shell. Or None,
+    after saying why not, with nothing left open.
+
+    Every hop is a server like any other: its key checked against known_hosts (and trusted, if new and you say
+    so), its own credential read, then a login through the hop before it. No agent is forwarded: the agent, or
+    the key file, stays on this machine and signs each login from here. Each connection owns the one it goes
+    through, so closing the last closes the whole chain."""
+    from turbops.transport.ssh import NotConnected, close_connection, open_connection
+
+    chain = hops(app, host)
+    if chain is None:
+        await app.run_dialog(information("Not connected", f"{host.id}: its jump hosts are not all in the "
+                                                          "inventory. Check hosts.toml, then Servers > Reload."))
+        return None
+    for hop in chain:  # every refusal that needs no server, before asking any
+        if hop.credential.kind == "keyring":
+            await keys(app, hop)
+            return None
+    via, via_id = None, None
+    try:
+        for hop in chain:
+            final = hop is chain[-1]
+            blob = await trust.check(app, hop, via, via_id)
+            if blob is None:
+                break
+            found = await keys(app, hop)
+            if found is None:
+                break
+            agent, login = found
+            opened, problem = None, ""
+            try:
+                with app.busy(f"Connecting to {hop.id}" + (f" through {via_id}" if via_id else "")):
+                    opened = await (last(hop, blob, login, via) if final else
+                                    open_connection(hop.address, hop.port, hop.user, blob, login, via=via))
+            except NotConnected as e:
+                problem = str(e)
+            finally:
+                login = None
+                if agent is not None:
+                    agent.close()  # logged in or not: the agent is let go before anything else
+            if opened is None:
+                await app.run_dialog(information("Not connected", f"{_named(hop, via_id)}\n{problem}"))
+                break
+            if final:
+                return opened
+            via, via_id = opened, hop.id
+    except BaseException:  # cancelled: what was opened is closed all the same
+        if via is not None:
+            await close_connection(via)
+        raise
+    if via is not None:
+        await close_connection(via)
+    return None
+
+
+async def connect(app, host: Host) -> ServerConsole | None:
+    """Open ``host`` in a new console window, through its jump hosts if it has any: each key checked (and
+    trusted, if new and you say so), each credential read, the shell opened. Each refusal is said in a dialog,
+    and no window is left behind."""
+    from turbops.transport.ssh import open_shell
+
+    def shell(hop, blob, login, via):
+        return open_shell(hop.address, hop.port, hop.user, blob, login, *START, via=via)
+
+    channel = await reach(app, host, shell)
     if channel is None:
-        await app.run_dialog(information("Not connected", f"{host.id}: {host.user}@{host.address}:{host.port}\n"
-                                                          f"{problem}"))
         return None
     try:
         window = ServerConsole(host, channel, number=app.free_number())
@@ -175,6 +231,30 @@ async def connect(app, host: Host) -> ServerConsole | None:
         raise
     await tunnels.open_for(app, host, channel, window)  # the ones its inventory entry declares
     return window
+
+
+async def check_key(app, host: Host) -> bytes | None:
+    """Servers > Check host key: ``host``'s key checked, and trusted if new and you say so. Behind a jump host,
+    the jump hosts are logged in to first (their keys checked too), and closed after."""
+    if not host.jump:
+        return await trust.check(app, host)
+    from turbops.transport.ssh import close_connection, open_connection
+
+    chain = hops(app, host)
+    if chain is None:
+        await app.run_dialog(information("Not checked", f"{host.id}: its jump hosts are not all in the inventory."))
+        return None
+
+    def connection(hop, blob, login, via):
+        return open_connection(hop.address, hop.port, hop.user, blob, login, via=via)
+
+    via = await reach(app, chain[-2], connection)
+    if via is None:
+        return None
+    try:
+        return await trust.check(app, host, via, chain[-2].id)
+    finally:
+        await close_connection(via)
 
 
 def consoles(app) -> list[ServerConsole]:

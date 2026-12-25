@@ -23,7 +23,33 @@ Select it in the server list and press Enter (or Servers > Connect). In this ord
    empty window; if the window itself cannot be opened, the session is closed and a dialog says so. The
    terminal is `xterm-256color` at the window's size, with 5000 lines of history.
 
-Refused in this delivery, saying why: a server with a jump host (C1) and `keyring:` credentials (C5).
+Refused, saying why: `keyring:` credentials (C5).
+
+## Jump hosts
+
+A server with `jump = "ID"` in the inventory ([inventory.md](inventory.md)) is reached through that host, and
+through its own jump host if it has one, up to 8 hops. Each hop is a server like any other, done in order from
+the first jump host to the server you opened:
+
+1. **Its key**, checked against known_hosts as in step 1 above, under its own address and port: the address
+   the jump host before it reaches, not the address of the jump host. An unknown key is shown, and trusted only
+   when you type yes; the dialog says which jump host it came through. A changed, revoked or conflicting key
+   stops the whole chain. So a hostile jump host cannot pass off another server: the final server's key is
+   checked just as if you connected to it directly.
+2. **Its own credential**, from its own inventory entry: the agent, or a key file and its passphrase.
+3. **The login**, through the connection to the hop before (an SSH `direct-tcpip` channel, what `ssh -J` uses).
+   The jump host must allow forwarding (`AllowTcpForwarding`); if it does not, or cannot reach the next hop,
+   Turbops says so in fixed words.
+
+No agent is forwarded to any hop: the agent or the key file stays on this machine, and every login is signed
+from here. `keyring:` on any hop is refused before any server is asked. Each connection owns the one it goes
+through: closing the console, or losing the connection, closes the whole chain, and a refusal at any hop
+closes the hops already open. Tunnels and the health panel use the final connection, so they work behind
+jump hosts too. Servers > Check host key on a server behind a jump host logs in to the jump hosts first,
+checks the server's key through them, and closes them.
+
+Each hop is a separate login, so a server behind two jump hosts asks for up to three passphrases. A jump
+connection is not shared between consoles yet: two consoles behind the same jump host log in to it twice.
 
 ## A local console
 
