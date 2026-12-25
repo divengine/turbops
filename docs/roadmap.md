@@ -37,7 +37,7 @@ The rest of 0.1.0, in this order unless the owner changes it.
 |---|---|---|
 | C1 | Jump hosts: the final host's key is checked too; no agent forwarding ([console.md](console.md), "Jump hosts"). Done | A8 |
 | C2 | Operations and results: effect, confirmation, timeout, the "unknown" result | A3 |
-| C3 | Connections: keep, close all, typed errors, a cut halfway is "unknown". Typed errors, each connection in the audit record and "unknown" are done ([audit.md](audit.md), "Connections"); close all and reconnect come next | A9 |
+| C3 | Connections: keep, close all, typed errors, a cut halfway is "unknown". Typed errors, each connection in the audit record, "unknown", Servers > Close all connections and Reconnect (Alt+R) ([audit.md](audit.md), "Connections"; [console.md](console.md)). Done | A9 |
 | C4 | Command line: list and show hosts, check a host, with JSON | A4, A10 |
 | C5 | Credentials from the keyring (optional) | part of A5 |
 | C6 | Saved commands: argument lists with an effect; previewed, confirmed and recorded in a session | A11, B6 |

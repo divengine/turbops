@@ -206,3 +206,18 @@ def test_the_window_keeps_the_contract_at_every_size(server):
         [window] = health.windows(app)
         assert contract.hotkey_problems(window) == [] and contract.mouse_problems(window) == []
     run(server, check, size=(120, 40))
+
+
+def test_close_all_connections_closes_health_windows_and_their_own_connections(server):
+    from turbops.desktop.app import CM_CLOSE_ALL
+
+    async def check(app, pilot):
+        await open_health(app, pilot, "web1")
+        [connection] = server["connections"]
+        app.run_command(CM_CLOSE_ALL)
+        await settle(pilot)
+        assert "1 health window(s)" in str(dialogs(app)[0].query_one("Static").render())
+        await pilot.press("y")
+        await settle(pilot)
+        assert not health.windows(app) and server["closed"] == [connection]
+    run(server, check)
