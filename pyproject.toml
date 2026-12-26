@@ -21,10 +21,10 @@ classifiers = [
     "Private :: Do Not Upload",
 ]
 # The core uses the standard library only (docs/architecture.md); the desktop needs TurboFrame, its console and its
-# web server (turbops --web, docs/web.md).
+# web server with its hosted mode (turbops --web and --web-config, docs/web.md).
 # TurboFrame by the commit of its tag v0.7.0. Never "turboframe" from PyPI: that is another project (docs/study.md).
 dependencies = [
-    "turboframe[console,web] @ git+https://github.com/divengine/turboframe@1757c0159c6849edb04da1849cc9de8596f2e881",
+    "turboframe[console,web,hosted] @ git+https://github.com/divengine/turboframe@1757c0159c6849edb04da1849cc9de8596f2e881",
     "asyncssh[bcrypt]>=2.24.2,<3",  # SSH, outside the core (docs/decisions.md, D3)
     "keyring>=25.6,<26",  # keyring: credentials, read only (docs/decisions.md, D8)
 ]

@@ -43,7 +43,7 @@ It is part of the Divengine family and uses
 - [MVP](docs/mvp.md): what the first version does and does not do.
 - [Roadmap](docs/roadmap.md): the steps to 0.1.0.
 - [Desktop](docs/desktop.md): running `turbops`, its folder and its keys.
-- [Web mode](docs/web.md): `turbops --web`, the desktop in a browser on this machine, and who gets in.
+- [Web mode](docs/web.md): `turbops --web` and `--web-config`, the desktop in a browser, and who gets in.
 - [Command line](docs/cli.md): `turbops hosts list`, `show` and `check`, and `turbops audit list`, as text or JSON
   for scripts.
 - [Inventory](docs/inventory.md): the hosts file.

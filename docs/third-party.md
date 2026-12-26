@@ -12,7 +12,9 @@ with a passphrase.
 **Since C9 (2026-12-26)** TurboFrame comes with its `web` extra too, for `turbops --web` ([web.md](web.md)):
 aiohttp (Apache-2.0 AND MIT; it carries llhttp, MIT) and what it needs: yarl, multidict, frozenlist, propcache
 (Apache-2.0), aiosignal (Apache 2.0), aiohappyeyeballs (PSF-2.0), attrs (MIT) and idna (BSD-3-Clause). The page's
-terminal (xterm.js, MIT) is served from TurboFrame's package. The executables carry their license files like the
+terminal (xterm.js, MIT) is served from TurboFrame's package. With the `hosted` extra, for `--web-config`:
+argon2-cffi and argon2-cffi-bindings (MIT; the bindings carry the Argon2 reference code, CC0-1.0 or Apache-2.0),
+cffi (MIT-0), pycparser (BSD-3-Clause) and ruamel.yaml (MIT). The executables carry their license files like the
 others.
 
 **The executables** (S5, [install.md](install.md)) carry a `licenses` folder made by `packaging/licenses.py`
@@ -35,6 +37,8 @@ go in its `components.txt` like the others (checked in the 0.0.3 Windows build).
 | bcrypt | 5.1.0 | Apache-2.0 (with compiled Rust parts of its own) | key files locked with a passphrase |
 | pyavt | 0.1.2 | Apache-2.0 | the console's emulator, inside TurboFrame |
 | aiohttp | 3.14.5 | Apache-2.0 AND MIT | the web mode's server, inside TurboFrame |
+| argon2-cffi | 25.1.0 | MIT | the hosted mode's password hashes, inside TurboFrame |
+| ruamel.yaml | 0.19.1 | MIT | the hosted mode's file, inside TurboFrame |
 | rich 15.0.0, markdown-it-py 4.3.0, mdit-py-plugins 0.7.0, mdurl 0.1.2, linkify-it-py 2.2.0, platformdirs 4.14.9 | | MIT | with Textual |
 | Pygments | 2.21.0 | BSD-2-Clause | with Textual |
 | typing_extensions | 4.16.0 | PSF-2.0 | with Textual and AsyncSSH |

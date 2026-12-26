@@ -25,7 +25,8 @@ sys.path.insert(0, str(Path(__file__).parent))
 import licenses  # noqa: E402  (beside this file)
 
 # Imported lazily, or by name, so PyInstaller's analysis may not see them: collected whole.
-COLLECT = ("turbops", "turboframe", "textual", "textual_vision", "asyncssh", "avt", "keyring", "aiohttp")
+COLLECT = ("turbops", "turboframe", "textual", "textual_vision", "asyncssh", "avt", "keyring", "aiohttp", "argon2",
+           "_argon2_cffi_bindings", "ruamel.yaml")
 DATA = ("turboframe", "textual")
 # importlib.metadata.version() at run time; keyring finds its backends by its entry points
 METADATA = ("turbops", "turboframe", "textual", "asyncssh", "keyring")
@@ -66,6 +67,9 @@ def pyinstaller(work: Path) -> Path:
     for name in KEYRING_PARTS:
         if importlib.util.find_spec(name) is not None:
             args += ["--collect-submodules", name]
+    from turboframe.web.pyinstaller import hook_path  # the hosted mode's login runs before Turbops's code
+
+    args += ["--runtime-hook", hook_path()]
     args.append(str(ROOT / "packaging" / "entry.py"))
     subprocess.run(args, check=True)
     exe = work / "dist" / ("turbops.exe" if os.name == "nt" else "turbops")

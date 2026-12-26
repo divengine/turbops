@@ -103,5 +103,5 @@ typed and says what to fix. How the file is saved: [inventory.md](inventory.md),
 
 ## Web mode
 
-`turbops --web` opens the same desktop in a browser on this machine, at an address with a secret token
-([web.md](web.md)). Everything works in it, consoles included, unless `web_consoles` is false in `settings.json`.
+`turbops --web` opens the same desktop in a browser on this machine, at an address with a secret token;
+`turbops --web-config FILE` to the accounts of a file, each signing in ([web.md](web.md)). Everything works in it, consoles included, unless `web_consoles` is false in `settings.json`.

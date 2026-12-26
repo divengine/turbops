@@ -6,6 +6,8 @@ trusts a key, or opens a shell.
 
 ```text
 turbops [--home FOLDER] --web [ADDRESS] [--res SIZE]
+turbops --web-config FILE [--web ADDRESS] [--res SIZE]
+turbops web COMMAND ...
 turbops [--home FOLDER] hosts list [--json]
 turbops [--home FOLDER] hosts show ID [--json]
 turbops [--home FOLDER] hosts check ID [--json]
@@ -22,6 +24,8 @@ These commands never create the folder or the inventory.
 | `hosts check ID` | Asks the server for its host key and compares it with known_hosts ([hostkeys.md](hostkeys.md)) | yes |
 | `audit list` | The newest audit records, oldest first ([audit.md](audit.md)) | none |
 | `--web` | The desktop in a browser on this machine, until Ctrl+C ([web.md](web.md)) | loopback only |
+| `--web-config FILE` | The desktop in a browser to the accounts of `FILE`, each signing in (the hosted mode) | as `FILE` says |
+| `web COMMAND` | TurboFrame's tool for that file: accounts, workspaces, the server | none |
 
 ## audit list
 

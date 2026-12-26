@@ -56,3 +56,15 @@ def test_prepare_keeps_the_files_private(tmp_path):
     home.prepare()
     assert os.stat(home.path).st_mode & 0o077 == 0
     assert os.stat(home.inventory).st_mode & 0o077 == 0
+
+
+def test_a_hosted_session_has_the_accounts_own_folder_and_not_the_servers_agent(tmp_path):
+    """TurboFrame's session environment, as Turbops relies on it (docs/web.md, "The hosted mode")."""
+    from turboframe import hosting
+
+    folders = hosting.Folders.of(tmp_path / "state", "alice")
+    env = hosting.session_env(folders, platform="linux", base={
+        "PATH": "/usr/bin", "SSH_AUTH_SOCK": "/run/agent.sock", "TURBOPS_HOME": "/home/server/turbops",
+        "XDG_CONFIG_HOME": "/home/server/.config"})
+    assert "SSH_AUTH_SOCK" not in env and "TURBOPS_HOME" not in env
+    assert folder(env, "linux", Path(env["HOME"])) == tmp_path / "state" / "alice" / "home" / ".config" / "turbops"

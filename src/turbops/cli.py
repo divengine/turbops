@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The command line: ``turbops`` opens the desktop (docs/desktop.md), and ``turbops --web`` the same desktop in a
-browser (docs/web.md); ``turbops hosts`` reads the inventory and checks host keys, and ``turbops audit list`` reads
+"""The command line: ``turbops`` opens the desktop (docs/desktop.md), and ``turbops --web`` or ``--web-config`` the
+same desktop in a browser, ``turbops web`` the accounts of the latter (docs/web.md); ``turbops hosts`` reads the inventory and checks host keys, and ``turbops audit list`` reads
 the audit record, for scripts too (docs/cli.md)."""
 from __future__ import annotations
 
@@ -25,8 +25,12 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--web", metavar="ADDRESS", nargs="?", const="",
                    help="open the desktop in a browser instead: served on this machine only (default "
                         "127.0.0.1:8000), at a URL with a secret token, printed once (docs/web.md)")
-    p.add_argument("--res", metavar="SIZE", help="with --web: the terminal's size in the browser, COLSxROWS (such "
-                                                 "as 120x40), or auto to follow the window (the default)")
+    p.add_argument("--web-config", metavar="FILE", help="open the desktop in a browser to the accounts of FILE, each "
+                                                        "signing in, each with a Turbops folder of its own (the "
+                                                        "hosted mode; turbops web writes FILE; docs/web.md)")
+    p.add_argument("--res", metavar="SIZE", help="with --web or --web-config: the terminal's size in the browser, "
+                                                 "COLSxROWS (such as 120x40), or auto to follow the window (the "
+                                                 "default)")
     commands = p.add_subparsers(dest="command", metavar="COMMAND")
     hosts = commands.add_parser("hosts", help="the servers in the inventory (docs/cli.md)",
                                 description="The servers in the inventory. Nothing here changes a file or "
@@ -41,6 +45,9 @@ def parser() -> argparse.ArgumentParser:
         a.add_argument("--json", action="store_true", help="print a JSON document (docs/cli.md)")
         a.add_argument("--home", metavar="FOLDER", type=Path, default=argparse.SUPPRESS,
                        help="Turbops's folder, with the inventory")
+    commands.add_parser("web", help="the hosted mode's file: accounts, workspaces, the server (docs/web.md)",
+                        description="TurboFrame's tool for the hosted mode's file (turbops web --help for its "
+                        "commands).", add_help=False)
     audit = commands.add_parser("audit", help="the audit record (docs/audit.md)",
                                 description="The audit record. Nothing here changes it.")
     audit_actions = audit.add_subparsers(dest="action", metavar="ACTION", required=True)
@@ -60,10 +67,14 @@ def parser() -> argparse.ArgumentParser:
 
 def main(argv: Sequence[str] | None = None) -> int:
     given = list(sys.argv[1:] if argv is None else argv)
+    if "web" in given and given.index("web") == _command_at(given):
+        return admin(given[given.index("web") + 1:])
     args = parser().parse_args(given)
-    if args.web is not None or args.res is not None:
+    if args.web is not None or args.res is not None or args.web_config is not None:
         if args.command or args.check:
             parser().error("--web opens the desktop in a browser; it does not go with --check or a command")
+        if args.web_config is not None and args.home is not None:
+            parser().error("--web-config gives each account a Turbops folder of its own; it does not go with --home")
         return web(given)
     if args.check:
         return check()
@@ -99,8 +110,23 @@ def web(given: list[str]) -> int:
     ends with a message and exit status 2."""
     from turboframe import web as tf_web
 
-    tf_web.launch(["turbops", *given], title="Turbops")
+    tf_web.launch(["turbops", *given], title="Turbops", hosted=True)  # Turbops starts no program itself
     return 0
+
+
+def _command_at(given: list[str]) -> int:
+    """Where the command word is in ``given``: after the options before it (``--home FOLDER`` takes a value)."""
+    i = 0
+    while i < len(given) and given[i].startswith("-"):
+        i += 2 if given[i] in ("--home", "--web-config", "--res") else 1
+    return i
+
+
+def admin(rest: list[str]) -> int:
+    """``turbops web ...``: TurboFrame's tool for the hosted mode's file, as ``turboframe web`` (docs/web.md)."""
+    from turboframe.web import admin as tf_admin
+
+    return tf_admin.run(rest, prog="turbops web")
 
 
 def check() -> int:
@@ -121,6 +147,11 @@ def check() -> int:
     from importlib.metadata import entry_points
 
     import turboframe.web.server  # noqa: F401  (turbops --web)
+    import turboframe.web.hosted  # noqa: F401  (turbops --web-config)
+    import turboframe.web.admin  # noqa: F401  (turbops web)
+    if getattr(sys, "frozen", False) and not getattr(sys, "_turboframe_login_hook", False):
+        print("turbops: this executable lacks TurboFrame's login hook (the hosted mode)")
+        return 1
     import keyring  # noqa: F401  (keyring: credentials)
     if not entry_points(group="keyring.backends"):
         print("turbops: the keyring's backends are missing")
