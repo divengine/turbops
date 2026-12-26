@@ -44,7 +44,7 @@ The rest of 0.1.0, in this order unless the owner changes it.
 | C7 | Audit: all operations, `audit list --json`, retention, leak test. Inventory changes as `inventory.edit`, a change not saved without its record; `turbops audit list` with filters and JSON; 365 days kept unless `audit_days` says otherwise; the leak test in CI ([audit.md](audit.md)). Done | A12 |
 | C8 | Local console, from TurboFrame: Servers > Local console, Alt+L ([console.md](console.md)). Done | B5 |
 | C9 | Web mode. The owner decided (2026-12-26): everything allowed, the security in getting in; consoles on, `web_consoles` false turns them off. `turbops --web` on loopback with a token; `turbops --web-config` for TurboFrame's accounts, each with a Turbops folder of its own, and `turbops web` for the file ([web.md](web.md)). Done | B7 |
-| C10 | Speed under load, measured by hand | B8 |
+| C10 | Speed under load, measured by hand. Measured with `bench/keys.py` ([speed.md](speed.md)): about 1 s for a key with 8 busy windows and no load, the echo waiting behind each console's read-ahead; the fix goes in TurboFrame | B8 |
 | C11 | Packaging and wiki for 0.1.0; acceptance by a person on Linux and Windows, native and web; release only when authorized | B9, B10 |
 
 The prototype in `prototypes/` stays until what replaces it passes its acceptance.

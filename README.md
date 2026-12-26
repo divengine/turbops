@@ -55,6 +55,7 @@ It is part of the Divengine family and uses
 - [Health panel](docs/health.md): a server's load, memory, disks, failed units, journal errors, containers and
   certificates, read with standard commands.
 - [Audit](docs/audit.md): what is recorded, and what never is.
+- [Speed](docs/speed.md): how long a key takes to show with busy consoles, measured.
 - [Architecture](docs/architecture.md): the parts and their contracts.
 - [Security](docs/security.md): threats, defences and limits.
 - [Embedded terminal](docs/terminal.md): what the prototype showed.
