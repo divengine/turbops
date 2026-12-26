@@ -42,9 +42,9 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install .
       - name: Another TurboFrame, when asked
-        if: inputs.turboframe != ''
+        if: (inputs.turboframe || 'console-focus-first') != ''  # TEMPORARY: measures the TurboFrame branch, reverted after
         env:
-          REF: ${{ inputs.turboframe }}
+          REF: ${{ inputs.turboframe || 'console-focus-first' }}
         run: python -m pip install --force-reinstall --no-deps "turboframe @ git+https://github.com/divengine/turboframe@$REF"
       - name: Measure
         shell: bash
