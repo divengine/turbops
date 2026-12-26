@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# How long a key takes to show with busy consoles, with and without load (roadmap step C10, docs/speed.md).
+# Started by hand, or by a pull request that changes it: heavy on purpose, on machines that are thrown away.
+# No secrets.
+name: bench
+
+on:
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: "Runs per case"
+        default: "10"
+      seconds:
+        description: "Seconds each run types keys"
+        default: "10"
+  pull_request:
+    paths: ["bench/**", ".github/workflows/bench.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  keys:
+    name: ${{ matrix.os }}, ${{ matrix.load }} busy per processor
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 1  # one case at a time, so the cases do not share a machine's load by chance
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        load: [0, 4]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install .
+      - name: Measure
+        shell: bash
+        env:
+          RUNS: ${{ inputs.runs || '10' }}
+          SECONDS_EACH: ${{ inputs.seconds || '10' }}
+          PER_PROCESSOR: ${{ matrix.load }}
+        run: |
+          busy=$(python -c "import os; print(os.cpu_count() * int('$PER_PROCESSOR'))")
+          python bench/keys.py --windows 8 --runs "$RUNS" --seconds "$SECONDS_EACH" --load "$busy" \
+            --json "keys-${{ matrix.os }}-${{ matrix.load }}.json" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: keys-${{ matrix.os }}-${{ matrix.load }}
+          path: keys-*.json
