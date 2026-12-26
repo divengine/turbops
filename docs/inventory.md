@@ -59,6 +59,11 @@ with a key file, through `bastion`.
 | | `description` | Free text |
 | `[groups.ID]` | `profile` | A profile id |
 | | `description` | Free text |
+| `[commands.ID]` | `argv` | Required. The command as a list of words (below) |
+| | `effect` | Required. `"read"`, `"change"` or `"destroy"` |
+| | `hosts`, `groups` | The servers it is offered for, by host id and by group id; at least one server |
+| | `timeout` | Seconds it has to end, 1 to 3600; 60 when not set |
+| | `description` | Free text |
 
 Ids use `a-z`, `0-9`, `.`, `_` and `-`, start with a letter or digit, and have at most 64 characters.
 Any other key is an error, so that a typo is not ignored.
@@ -190,6 +195,39 @@ A port alone is the server's own: it is asked on `localhost`, with the host's ad
 with several sites answers for that one. `HOST:PORT` (`[ADDRESS]:PORT` for IPv6) is asked as the server reaches
 it, with that name. A host lists at most 16, each once.
 
+## Saved commands
+
+`[commands.ID]` declares a command that Servers > Saved commands offers for some servers, and runs apart after the
+question its effect asks for ([operations.md](operations.md)):
+
+```toml
+[commands.restart-nginx]
+argv = ["systemctl", "restart", "nginx"]
+effect = "change"
+groups = ["web"]
+timeout = 30
+description = "Restart nginx"
+
+[commands.disk-usage]
+argv = ["df", "-h", "/srv/my data"]
+effect = "read"
+hosts = ["web1", "db1"]
+```
+
+- **A list of words, not a line.** `argv = ["df", "-h", "/srv/my data"]` runs `df -h '/srv/my data'`: each
+  word is quoted for the server's shell once, by Turbops, so spaces, quotes, `$` and `;` stay in their word. A
+  word cannot hold a line break or another control character. At most 64 words, each at most 4096 characters.
+  For a pipe or a redirection, run a shell on purpose: `argv = ["sh", "-c", "journalctl -p err | tail -n 50"]`.
+- **The effect is yours to declare.** `read` runs without a question, `change` asks Yes or No, `destroy` asks
+  you to type the server's id. Turbops cannot tell what a command does: declare the strongest effect it has.
+- **Servers.** Those named in `hosts`, then the members of the groups named in `groups`. A command that ends up
+  for no server is an error. When the server dialog renames a host, the commands that name it follow it; when
+  it removes one, they drop it.
+- **No secrets.** A saved command's words are in the file in plain text: never a password or a token in them.
+  The usual secret check applies to the table's keys and to private keys in its values, and cannot see a
+  password written as a word ([below](#what-the-secret-check-can-and-cannot-do)). The words are never
+  recorded in the audit record, which keeps only the command's id.
+
 ## Errors
 
 All problems are reported together, each with where it is:
@@ -231,8 +269,8 @@ The desktop's server dialog adds, edits and removes hosts (roadmap step S2). It 
 - **Never over a change made meanwhile.** If the file changed since Turbops read it, nothing is written: reload
   and try again.
 - **Written at once.** A new file next to it replaces it; the previous one is kept as `hosts.toml.bak`.
-- **Comments are not kept.** The file is written in one plain layout: the version, then profiles, groups and
-  hosts. Values, groups, profiles, jump hosts and the order of hosts are kept.
+- **Comments are not kept.** The file is written in one plain layout: the version, then profiles, groups,
+  hosts and saved commands. Values, groups, profiles, jump hosts and the order of hosts are kept.
 - **Inherited values stay inherited.** A user, port or credential a host takes from its profile or the built-in
   value is not written on the host unless you change it in the dialog.
 - The dialog edits name, address, port, user, authentication (the SSH agent, or a key file's path) and

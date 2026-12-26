@@ -273,8 +273,9 @@ RUN_LIMIT = 256 * 1024  # bytes kept of a command's output, on each of stdout an
 @dataclass(frozen=True)
 class Ran:
     """What a command gave: its exit status (None when the server sent none), its output cut at ``RUN_LIMIT``
-    bytes each, and whether it was cut or ran out of time. ``failure`` is a fixed text when it could not run.
-    ``started`` says the server accepted the command."""
+    bytes each, and whether it was cut or ran out of time. ``failure`` is a fixed text when it could not run;
+    ``refused`` says the server would not run it at all. ``started`` says the server accepted the command, and
+    ``signal`` names the signal that ended it, as the server sent it (``TERM``)."""
 
     status: int | None
     stdout: bytes = b""
@@ -283,20 +284,23 @@ class Ran:
     timed_out: bool = False
     failure: str | None = None
     started: bool = False
+    signal: str | None = None
+    refused: bool = False
 
     @property
     def unknown(self) -> bool:
         """The command started and its end was never seen (the connection was cut, or time ran out): whether it
         ran to the end, and what it did, is unknown. Never read as a failure, and never as a success."""
-        return self.started and self.status is None and not self.cut
+        return self.started and self.status is None and self.signal is None and not self.cut
 
 
 class _Collector(asyncssh.SSHClientSession):
-    def __init__(self, limit: int) -> None:
-        self.limit = limit
+    def __init__(self, limit: int, keep_reading: bool = False) -> None:
+        self.limit, self.keep_reading = limit, keep_reading
         self.out = {None: bytearray(), asyncssh.EXTENDED_DATA_STDERR: bytearray()}
         self.cut = False
         self.status: int | None = None
+        self.signal: str | None = None
         self.done = asyncio.get_running_loop().create_future()
         self.chan = None
 
@@ -310,27 +314,35 @@ class _Collector(asyncssh.SSHClientSession):
             kept += data[:room]
         if len(data) > room:
             self.cut = True
-            self.chan.close()  # enough: the rest is not read
+            if not self.keep_reading:
+                self.chan.close()  # enough: the rest is not read
 
     def exit_status_received(self, status: int) -> None:
         self.status = status
+
+    def exit_signal_received(self, signal, core_dumped, msg, lang) -> None:
+        self.signal = signal if isinstance(signal, str) else None
 
     def connection_lost(self, exc) -> None:
         if not self.done.done():
             self.done.set_result(exc)
 
 
-async def run(connection, argv: Sequence[str], timeout: float, limit: int = RUN_LIMIT) -> Ran:
+async def run(connection, argv: Sequence[str], timeout: float, limit: int = RUN_LIMIT,
+              keep_reading: bool = False) -> Ran:
     """Run ``argv`` on the server through ``connection``, without a terminal and with no input, within
     ``timeout`` seconds. The command line is ``argv`` quoted for a POSIX shell, here and nowhere else. Never
-    raises for the command or the connection: what went wrong is in the result."""
+    raises for the command or the connection: what went wrong is in the result.
+
+    Past ``limit`` bytes of output the command is let go (its channel closed), unless ``keep_reading``: then the
+    rest is read and dropped, so a command that changes something is never cut short by its own output."""
     command = shlex.join(argv)
-    collector = _Collector(limit)
+    collector = _Collector(limit, keep_reading)
     try:
         chan, _ = await asyncio.wait_for(
             connection.create_session(lambda: collector, command, encoding=None, request_pty=False), timeout)
     except asyncssh.ChannelOpenError:
-        return Ran(None, failure="The server refused to run a command.")
+        return Ran(None, failure="The server refused to run a command.", refused=True)
     except (asyncio.TimeoutError, TimeoutError):
         return Ran(None, timed_out=True)
     except (OSError, asyncssh.Error) as e:
@@ -344,13 +356,14 @@ async def run(connection, argv: Sequence[str], timeout: float, limit: int = RUN_
     except (asyncio.TimeoutError, TimeoutError):
         chan.close()
         return Ran(collector.status, bytes(collector.out[None]),
-                   bytes(collector.out[asyncssh.EXTENDED_DATA_STDERR]), collector.cut, timed_out=True, started=True)
+                   bytes(collector.out[asyncssh.EXTENDED_DATA_STDERR]), collector.cut, timed_out=True, started=True,
+                   signal=collector.signal)
     except BaseException:
         chan.close()
         raise
-    failure = "The connection was lost." if lost is not None and not collector.cut else None
+    failure = "The connection was lost." if lost is not None and not (collector.cut and not keep_reading) else None
     return Ran(collector.status, bytes(collector.out[None]), bytes(collector.out[asyncssh.EXTENDED_DATA_STDERR]),
-               collector.cut, failure=failure, started=True)
+               collector.cut, failure=failure, started=True, signal=collector.signal)
 
 
 # ---------------------------------------------------------------------------------------------- the shell

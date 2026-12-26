@@ -73,6 +73,10 @@ Servers > Health opens a window with the server's health, only read: the one sel
 whose console is on top. Refresh reads it again; Every reads it by itself every 30 seconds, minute or 5
 minutes ([health.md](health.md)).
 
+Servers > Saved commands lists the saved commands the inventory offers for that server, shows the line each one
+runs, and runs the chosen one apart in a window of its own, after the question its effect asks for: none for a
+read, Yes or No for a change, the server's id typed for a destroy ([operations.md](operations.md)).
+
 ## The server list's place
 
 Window > Dock list keeps the server list against the left edge, as tall as the desktop, 40 columns wide the

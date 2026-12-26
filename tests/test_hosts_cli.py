@@ -67,7 +67,7 @@ def test_list_and_show_as_json(home, capsys):
                      "jump": "web", "groups": [], "profile": "ops", "description": "",
                      "sources": {"user": "profile:ops", "port": "built-in", "credential": "built-in", "jump": "host",
                                  "key": "built-in"},
-                     "tunnels": [], "tls": [], "key": None, "jumps": ["web"]}
+                     "tunnels": [], "tls": [], "key": None, "jumps": ["web"], "commands": []}
     assert web["tunnels"] == [{"name": "db", "side": "local", "listen_host": "127.0.0.1", "listen_port": 5432,
                                "to_host": "127.0.0.1", "to_port": 5432, "keep": False, "description": ""}]
     assert web["tls"] == [{"name": "", "port": 443}] and web["groups"] == ["prod"] and web["jumps"] == []
