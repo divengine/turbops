@@ -489,3 +489,32 @@ def test_close_all_connections_ends_server_sessions_after_a_question(world):
         assert all(c.closed for c in world["channels"]) and len(console.consoles(app)) == 2  # windows stay
         assert app.is_running
     run(world, check)
+
+
+def test_in_web_mode_consoles_open_unless_settings_turn_them_off(world, monkeypatch):
+    from turboframe.web import WEB_CHILD_ENV
+
+    from turbops.core.settings import Settings
+    monkeypatch.setenv(WEB_CHILD_ENV, "1")  # a browser tab's process
+
+    async def on(app, pilot):
+        assert app.console_offered() and app.consoles_allowed()
+        await connect(app, pilot, "web1")
+        assert len(console.consoles(app)) == 1
+    run(world, on)
+
+    Settings(world["home"].settings).save({"web_consoles": False})
+
+    async def off(app, pilot):
+        assert not app.console_offered() and not app.consoles_allowed()
+        assert app.local_items() == []
+        await connect(app, pilot, "web1")
+        assert not console.consoles(app) and len(world["opened"]) == 1  # nothing more opened
+        assert "Consoles are turned off" in str(dialogs(app)[0].query_one("Static").render())
+    run(world, off)
+
+    monkeypatch.delenv(WEB_CHILD_ENV)
+
+    async def native(app, pilot):  # the setting is for the web mode only
+        assert app.console_offered() and app.consoles_allowed()
+    run(world, native)

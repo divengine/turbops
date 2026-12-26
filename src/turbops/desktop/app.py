@@ -26,6 +26,7 @@ from turboframe.ui.desktop import check_commands
 from turboframe.ui.dialogs import confirm, information
 from turboframe.ui.windowlist import CM_WINDOW_LIST, choose_window
 from turboframe.ui.windows import TVWindow
+from turboframe.web import WEB_CHILD_ENV
 
 from turbops import __version__
 from turbops.core.audit import RETENTION_DAYS, Audit, AuditError
@@ -140,7 +141,7 @@ class ServersWindow(TVWindow):
 
 class TurbopsApp(ConsoleMixin, DesktopApp):
     TITLE = "Turbops"
-    CONSOLE_IN_WEB = False  # in web mode a local console would be a shell on the host: off (docs/console.md)
+    CONSOLE_IN_WEB = True  # in web mode too, unless settings.json says web_consoles false (docs/web.md)
 
     # Defined once with TurboFrame's commands (menu item, key, hint); the other commands keep their menu items.
     COMMAND_DEFS = [
@@ -170,6 +171,7 @@ class TurbopsApp(ConsoleMixin, DesktopApp):
         self.dock_size = saved.get("dock_size", DOCK_SIZE)
         self.saved_layout = saved.get("layout")  # where the list was, when it was not docked
         self.audit_days = saved.get("audit_days", RETENTION_DAYS)  # set by hand in settings.json
+        self.CONSOLE_IN_WEB = saved.get("web_consoles", True)  # set by hand: false turns them off in web mode
         super().__init__()
 
     def init_menu_bar(self) -> Menu:
@@ -198,6 +200,11 @@ class TurbopsApp(ConsoleMixin, DesktopApp):
     # ------------------------------------------------------------ local consoles (TurboFrame's ConsoleMixin)
     def local_items(self) -> list[MenuItem]:
         return [MenuItem("Local co~n~sole", CM_NEW_CONSOLE, "Alt+L")] if self.console_offered() else []
+
+    def consoles_allowed(self) -> bool:
+        """Whether a server console may open: always natively; in web mode unless settings.json says
+        ``web_consoles`` false (docs/web.md)."""
+        return self.CONSOLE_IN_WEB or not os.environ.get(WEB_CHILD_ENV)
 
     def console_title(self) -> str:
         """A local console says so, and whose shell on which machine it is."""
@@ -269,7 +276,7 @@ class TurbopsApp(ConsoleMixin, DesktopApp):
         if command == Command.QUIT:
             await self.quit()
         elif command == CM_NEW_CONSOLE:
-            await self.open_console()  # nothing where it is not offered (web mode)
+            await self.open_console()  # nothing where it is not offered (web mode with web_consoles false)
         elif command == CM_SERVERS:
             self.open_servers()
         elif command == CM_RELOAD:

@@ -31,7 +31,8 @@ and setting, never by value, and no server is shown until it is fixed.
 the colour depth) and the server list's place: `dock` (`left` while Window > Dock list keeps it at the left
 edge), `dock_size` (its width there) and `layout` (where it was and its size when it was free, as TurboFrame's
 `layout.capture` gives it), and, only if you add it by hand, `audit_days`: how many days the audit record keeps
-a record after it ended (365 when not set; [audit.md](audit.md), "Retention"). Nothing else, and never a secret. Turbops writes it, private to you, when you press
+a record after it ended (365 when not set; [audit.md](audit.md), "Retention"), and `web_consoles`: false turns
+the SSH and local consoles off in the web mode ([web.md](web.md)). Nothing else, and never a secret. Turbops writes it, private to you, when you press
 OK in Options > Colors and when you exit; a file it cannot read means the default theme and the default place.
 
 ## Colours
@@ -102,5 +103,5 @@ typed and says what to fix. How the file is saved: [inventory.md](inventory.md),
 
 ## Web mode
 
-Turbops has no web mode yet. When it comes (roadmap step C9), SSH and local consoles stay off in it unless
-turned on.
+`turbops --web` opens the same desktop in a browser on this machine, at an address with a secret token
+([web.md](web.md)). Everything works in it, consoles included, unless `web_consoles` is false in `settings.json`.

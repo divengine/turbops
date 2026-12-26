@@ -5,6 +5,7 @@ its audit record from the command line, as text for people or as JSON for script
 trusts a key, or opens a shell.
 
 ```text
+turbops [--home FOLDER] --web [ADDRESS] [--res SIZE]
 turbops [--home FOLDER] hosts list [--json]
 turbops [--home FOLDER] hosts show ID [--json]
 turbops [--home FOLDER] hosts check ID [--json]
@@ -20,6 +21,7 @@ These commands never create the folder or the inventory.
 | `hosts show ID` | One host, resolved, with the jump hosts it is reached through | none |
 | `hosts check ID` | Asks the server for its host key and compares it with known_hosts ([hostkeys.md](hostkeys.md)) | yes |
 | `audit list` | The newest audit records, oldest first ([audit.md](audit.md)) | none |
+| `--web` | The desktop in a browser on this machine, until Ctrl+C ([web.md](web.md)) | loopback only |
 
 ## audit list
 

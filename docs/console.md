@@ -68,8 +68,9 @@ entry, the key, the title and where the shell starts:
 - **The executable**: PyInstaller points `LD_LIBRARY_PATH` at its unpacked folder on Linux; the shell gets the
   value it had before (`LD_LIBRARY_PATH_ORIG`), or none, so its programs do not load Turbops's libraries.
 - **History**: TurboFrame's 1000 lines (5000 in a server's console).
-- **Web mode**: not offered (no menu entry, no key, the command does nothing): there it would be a shell on the
-  machine that serves Turbops, for whoever has the browser's session. `CONSOLE_IN_WEB` stays off.
+- **Web mode** ([web.md](web.md)): offered, as the owner decided: a shell on the machine that serves Turbops, as
+  the user who started it, for whoever has the browser's session. `"web_consoles": false` in `settings.json`
+  turns it off there (no menu entry, no key), and server consoles with it.
 
 It needs no SSH server, no credential and no inventory entry. Local and server consoles can be open together;
 the keys, windows, resizing and closing below are the same for both, and Exit counts and closes both.

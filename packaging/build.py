@@ -25,7 +25,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import licenses  # noqa: E402  (beside this file)
 
 # Imported lazily, or by name, so PyInstaller's analysis may not see them: collected whole.
-COLLECT = ("turbops", "turboframe", "textual", "textual_vision", "asyncssh", "avt", "keyring")
+COLLECT = ("turbops", "turboframe", "textual", "textual_vision", "asyncssh", "avt", "keyring", "aiohttp")
 DATA = ("turboframe", "textual")
 # importlib.metadata.version() at run time; keyring finds its backends by its entry points
 METADATA = ("turbops", "turboframe", "textual", "asyncssh", "keyring")

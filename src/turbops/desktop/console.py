@@ -260,6 +260,13 @@ async def connect(app, host: Host, replacing: ServerConsole | None = None) -> Se
     number once the shell is open; if it cannot be opened, the old window stays as it was."""
     from turbops.transport.ssh import open_shell
 
+    if not app.consoles_allowed():
+        await app.run_dialog(information("Consoles off", "Consoles are turned off in the web mode (web_consoles in "
+                                                         "settings.json), and the tunnels that open with "
+                                                         "them. The health panel and saved commands run apart "
+                                                         "still work."))
+        return None
+
     def shell(hop, blob, login, via):
         return open_shell(hop.address, hop.port, hop.user, blob, login, *START, via=via)
 
