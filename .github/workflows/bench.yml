@@ -23,7 +23,7 @@ jobs:
   keys:
     name: ${{ matrix.os }}, ${{ matrix.load }} busy per processor
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 60  # a key that never shows waits 5 s each time
     strategy:
       fail-fast: false
       max-parallel: 1  # one case at a time, so the cases do not share a machine's load by chance
