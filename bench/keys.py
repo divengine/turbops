@@ -1,13 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """How long a key takes to show, with several busy consoles on a loaded computer (roadmap step C10, issue 11).
 
-    python bench/keys.py [--windows 8] [--runs 10] [--seconds 10] [--load N] [--json FILE]
+    python bench/keys.py [--windows 8] [--into busy|quiet] [--runs 10] [--seconds 10] [--load N] [--json FILE]
 
 Turbops's own desktop, headless (Textual's test pilot, as the tests run it), with ``--windows`` server consoles
 (``ServerConsole``, TurboFrame's console and the pyavt emulator). Each console's channel is a server that never
 stops writing coloured log lines: it keeps the channel's read-ahead full (``MAX_AHEAD``, 1 MiB) and each read
-returns at most ``MAX_READ`` (64 KiB), as a real channel does. A key is typed in the last console every 50 ms;
-its server echoes it at once, after what it had already written, as a shell behind ``yes`` would.
+returns at most ``MAX_READ`` (64 KiB), as a real channel does. A key is typed every 50 ms in a console that has
+the focus: with ``--into busy`` (the default) the last of those consoles, whose server echoes it after what it had
+already written, as a shell behind ``yes`` would; with ``--into quiet`` one more console whose server writes
+nothing but the echo, as a shell at its prompt next to the busy ones.
 
 A key's time runs from the key event to the first time its console is drawn after the echo went through the
 emulator, split in four:
@@ -53,8 +55,10 @@ PHASES = ("input", "backlog", "emulator", "drawing")
 class Flood:
     """A server that never stops writing, and echoes what it is sent after what it already wrote."""
 
-    def __init__(self) -> None:
-        self.ahead = bytearray(LINE * (MAX_AHEAD // len(LINE)))
+    def __init__(self, busy: bool = True) -> None:
+        self.busy = busy
+        self.ahead = bytearray(LINE * (MAX_AHEAD // len(LINE)) if busy else b"")
+        self.waiting = asyncio.Event()
         self.closed = False
         self.marks: dict[int, dict[str, float]] = {}  # an echoed byte: when it was written, read, fed
         self.echo_at: list[tuple[int, int]] = []  # (position in the stream, byte) of each echo not yet read
@@ -62,6 +66,9 @@ class Flood:
 
     async def read(self) -> bytes:
         await asyncio.sleep(0)  # a real channel's read gives the loop a turn
+        while not self.busy and not self.ahead and not self.closed:  # a quiet server: only the echo
+            self.waiting.clear()
+            await self.waiting.wait()
         if self.closed:
             return b""
         data = bytes(self.ahead[:MAX_READ])
@@ -73,7 +80,7 @@ class Flood:
                 mark = self.marks.get(byte)
                 if mark is not None and "read" not in mark:
                     mark["read"] = time.perf_counter()
-        while len(self.ahead) < MAX_AHEAD:  # the server keeps writing
+        while self.busy and len(self.ahead) < MAX_AHEAD:  # the server keeps writing
             self.ahead += LINE
         return data
 
@@ -82,12 +89,14 @@ class Flood:
             self.marks[data[0]] = {"written": time.perf_counter()}
             self.echo_at.append((self.read_total + len(self.ahead), data[0]))
         self.ahead += data
+        self.waiting.set()
 
     def resize(self, cols: int, rows: int) -> None:
         pass
 
     async def close(self) -> None:
         self.closed = True
+        self.waiting.set()
 
     def exit_status(self) -> int | None:
         return None
@@ -104,7 +113,7 @@ def load_average() -> str:
         return "no load average on this system"
 
 
-async def one_run(windows: int, seconds: float) -> list[dict[str, float]]:
+async def one_run(windows: int, seconds: float, into: str) -> list[dict[str, float]]:
     folder = Path(tempfile.mkdtemp(prefix="turbops-bench-"))
     home = Home(folder)
     home.prepare()
@@ -113,7 +122,7 @@ async def one_run(windows: int, seconds: float) -> list[dict[str, float]]:
     app = TurbopsApp(home)
     keys: list[dict[str, float]] = []
     async with app.run_test(size=(200, 60)) as pilot:
-        floods = [Flood() for _ in range(windows)]
+        floods = [Flood() for _ in range(windows)] + ([Flood(busy=False)] if into == "quiet" else [])
         consoles = []
         for i, flood in enumerate(floods):
             window = ServerConsole(host, flood, number=app.free_number())
@@ -123,6 +132,9 @@ async def one_run(windows: int, seconds: float) -> list[dict[str, float]]:
         while any(c.view.session is None for c in consoles):
             await pilot.pause()
         view, flood = consoles[-1].view, floods[-1]
+        app.raise_window(consoles[-1])
+        view.focus()
+        await pilot.pause()
         drawn: list[float] = []
         original = ConsoleView.render_line
 
@@ -131,6 +143,7 @@ async def one_run(windows: int, seconds: float) -> list[dict[str, float]]:
                 drawn.append(time.perf_counter())
             return original(self, y)
         ConsoleView.render_line = render_line
+        assert view.has_focus, "the console typed in has the focus"
         feed = view.session.adapter.feed
 
         def fed(data):
@@ -168,6 +181,7 @@ async def one_run(windows: int, seconds: float) -> list[dict[str, float]]:
             ConsoleView.render_line = original
             for flood in floods:
                 flood.closed = True
+                flood.waiting.set()
     return keys
 
 
@@ -177,7 +191,9 @@ def ms(seconds: float) -> str:
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description="How long a key takes to show with busy consoles (docs/speed.md).")
-    p.add_argument("--windows", type=int, default=8)
+    p.add_argument("--windows", type=int, default=8, help="busy consoles")
+    p.add_argument("--into", choices=("busy", "quiet"), default="busy",
+                   help="type in the last busy console, or in one more console that writes nothing but the echo")
     p.add_argument("--runs", type=int, default=10)
     p.add_argument("--seconds", type=float, default=10.0, help="how long each run types keys")
     p.add_argument("--load", type=int, default=0, help="busy processes started for the measurement")
@@ -189,7 +205,7 @@ def main(argv=None) -> int:
         before = load_average()
         runs = []
         for i in range(args.runs):
-            keys = asyncio.run(one_run(args.windows, args.seconds))
+            keys = asyncio.run(one_run(args.windows, args.seconds, args.into))
             totals = sorted(k["total"] for k in keys)
             worst = max(keys, key=lambda k: k["total"])
             runs.append({"keys": len(keys), "middle": statistics.median(totals), "worst": totals[-1],
@@ -206,11 +222,12 @@ def main(argv=None) -> int:
     middle = statistics.median(r["middle"] for r in runs)
     worst = max(r["worst"] for r in runs)
     print(f"{platform.system()}, {os.cpu_count()} processors, {args.load} busy processes ({before}; at the end "
-          f"{after}); {args.windows} windows: middle of the middles {ms(middle)}, worst {ms(worst)}")
+          f"{after}); {args.windows} busy windows, typing into a {args.into} one: middle of the middles "
+          f"{ms(middle)}, worst {ms(worst)}")
     if args.json:
         args.json.write_text(json.dumps({"system": platform.system(), "processors": os.cpu_count(),
                                          "busy": args.load, "load_before": before, "load_after": after,
-                                         "windows": args.windows, "runs": runs, "middle": middle, "worst": worst},
+                                         "windows": args.windows, "into": args.into, "runs": runs, "middle": middle, "worst": worst},
                                         indent=2) + "\n", encoding="utf-8")
     return 0
 

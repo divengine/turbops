@@ -13,6 +13,9 @@ on:
       seconds:
         description: "Seconds each run types keys"
         default: "10"
+      turboframe:
+        description: "A TurboFrame branch or commit to measure instead of the pinned one (empty: the pinned one)"
+        default: ""
   pull_request:
     paths: ["bench/**", ".github/workflows/bench.yml"]
 
@@ -21,15 +24,15 @@ permissions:
 
 jobs:
   keys:
-    name: ${{ matrix.os }}, ${{ matrix.load }} busy per processor
+    name: ${{ matrix.os }}, ${{ matrix.load }} busy per processor, into ${{ matrix.into }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60  # a key that never shows waits 5 s each time
     strategy:
       fail-fast: false
-      max-parallel: 1  # one case at a time, so the cases do not share a machine's load by chance
       matrix:
         os: [ubuntu-latest, windows-latest]
         load: [0, 4]
+        into: [busy, quiet]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -38,6 +41,11 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install .
+      - name: Another TurboFrame, when asked
+        if: inputs.turboframe != ''
+        env:
+          REF: ${{ inputs.turboframe }}
+        run: python -m pip install --force-reinstall --no-deps "turboframe @ git+https://github.com/divengine/turboframe@$REF"
       - name: Measure
         shell: bash
         env:
@@ -46,9 +54,10 @@ jobs:
           PER_PROCESSOR: ${{ matrix.load }}
         run: |
           busy=$(python -c "import os; print(os.cpu_count() * int('$PER_PROCESSOR'))")
-          python bench/keys.py --windows 8 --runs "$RUNS" --seconds "$SECONDS_EACH" --load "$busy" \
-            --json "keys-${{ matrix.os }}-${{ matrix.load }}.json" | tee -a "$GITHUB_STEP_SUMMARY"
+          python bench/keys.py --windows 8 --into "${{ matrix.into }}" --runs "$RUNS" --seconds "$SECONDS_EACH" \
+            --load "$busy" --json "keys-${{ matrix.os }}-${{ matrix.load }}-${{ matrix.into }}.json" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: keys-${{ matrix.os }}-${{ matrix.load }}
+          name: keys-${{ matrix.os }}-${{ matrix.load }}-${{ matrix.into }}
           path: keys-*.json
