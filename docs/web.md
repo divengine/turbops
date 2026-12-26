@@ -1,10 +1,17 @@
 # Web mode
 
-Roadmap step C9. `turbops --web` opens the same desktop in a browser: the same windows, menus and keys, drawn by
-a terminal in the page. It is TurboFrame's web mode (`turboframe.web`); Turbops adds no web code of its own.
+Roadmap step C9. Turbops opens the same desktop in a browser: the same windows, menus and keys, drawn by a
+terminal in the page. It is TurboFrame's web mode (`turboframe.web`); Turbops adds no web code of its own. Two
+ways:
+
+- **`turbops --web`**: for you, on this machine, at an address with a secret token.
+- **`turbops --web-config FILE`**: the hosted mode, for the accounts of a file, each signing in and each with a
+  Turbops folder of its own ("The hosted mode" below).
 
 ```text
 turbops [--home FOLDER] --web [ADDRESS] [--res SIZE]
+turbops --web-config FILE [--web ADDRESS] [--res SIZE]
+turbops web COMMAND ...
 ```
 
 | Option | Does |
@@ -27,7 +34,7 @@ or a port in use, ends with a message and exit status 2.
 
 ## Who gets in
 
-The security is in getting in, as the owner decided (2026-12-26):
+The security is in getting in, as the owner decided (2026-12-26). With `--web`:
 
 - **This machine only.** Only loopback addresses are served (127.0.0.0/8, `::1`, `localhost`); a network address
   is refused before anything is served.
@@ -59,9 +66,61 @@ Everything the desktop does, consoles included:
 Each tab's operations go in the audit record as at the desktop ([audit.md](audit.md)); nothing in it says
 whether they came from a browser.
 
-## Not yet
+With `--web`, only this machine's addresses are served; for another machine, an SSH tunnel to it
+(`ssh -L 8000:127.0.0.1:8000`) keeps the server on loopback, or use the hosted mode.
 
-- **Accounts.** TurboFrame's hosted mode (`--web-config`: accounts with a sign-in, TLS for a network address) is
-  the next part of C9; `--web-config` is not offered yet.
-- **A server reached from other machines.** Only this machine's addresses; for another machine, an SSH tunnel to
-  it (`ssh -L 8000:127.0.0.1:8000`) keeps the server on loopback.
+## The hosted mode
+
+`turbops --web-config FILE` serves Turbops to the accounts of `FILE`, a YAML file of TurboFrame's hosted mode.
+Each tab first shows TurboFrame's sign-in (account and password); Turbops starts only after it. The file's
+format and every rule are TurboFrame's (its `docs/multiuser-web.md`); `turbops web` is TurboFrame's own tool for
+it, the same as `turboframe web`, carried by Turbops's executables:
+
+```text
+turbops web configure FILE                guided creation or change of the file
+turbops web config check FILE             checks it as the server would
+turbops web user add ID --workspace WS    an account; its password is asked twice, only its hash is written
+turbops web user passwd|disable|enable ID
+turbops web workspace add ID ROOT
+```
+
+A small file, for this machine only:
+
+```yaml
+version: 1
+server:
+  listen: "127.0.0.1:8080"
+  public_url: "http://127.0.0.1:8080"
+  state: "/srv/turbops-web/state"     # the accounts' folders go here
+workspaces:
+  - id: ops
+    root: "/srv/turbops-web/ops"      # TurboFrame needs one per account; Turbops does not use it
+accounts:
+  - id: alice
+    name: Alice
+    password: "$argon2id$..."         # written by turbops web user add, never by hand
+    workspaces: [ops]
+```
+
+What Turbops adds to TurboFrame's rules:
+
+- **A Turbops folder per account.** Each session's home is the account's own (`STATE/ACCOUNT/home`), so its
+  inventory, known hosts, audit record and settings are in `STATE/ACCOUNT/home/.config/turbops`, apart from the
+  other accounts' and from yours. `--home` does not go with `--web-config`, and `TURBOPS_HOME` does not reach the
+  sessions.
+- **No SSH agent of the server's.** A session gets only TurboFrame's allowed environment, so `SSH_AUTH_SOCK` does
+  not reach it: an account logs in with key files in its own folder, a password, or the keyring if the session
+  can reach one.
+- **Server consoles** open (SSH starts no program), unless the account's `settings.json` says
+  `"web_consoles": false`. **The local console** is a program: TurboFrame offers it only when the file says
+  `programs: allow`, which needs an isolation backend. The server's line "Programs and consoles: disabled" is about
+  those, not about server consoles.
+- **Isolation.** Without a backend (`execution.isolation: none`, the default), each session runs as the user who
+  started the server, so an account could read that user's files, a key file named by its full path among them.
+  Run the server as a user of its own, with nothing else in its home, or give the file an isolation backend
+  (`bubblewrap` on Linux) with `execution.network: host`, without which SSH cannot reach any server.
+- **A network address needs TLS**, the file's own (`server.tls`) or a proxy's on this machine
+  (`server.behind_proxy`), as TurboFrame requires.
+
+Each account's operations go in its own audit record. The executables carry TurboFrame's login hook, so the
+sign-in runs none of Turbops's code; `turbops --check` says so when the hook is missing.

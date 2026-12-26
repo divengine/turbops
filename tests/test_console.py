@@ -518,3 +518,23 @@ def test_in_web_mode_consoles_open_unless_settings_turn_them_off(world, monkeypa
     async def native(app, pilot):  # the setting is for the web mode only
         assert app.console_offered() and app.consoles_allowed()
     run(world, native)
+
+
+def test_in_a_hosted_session_server_consoles_open_and_the_local_one_follows_the_policy(world, monkeypatch, tmp_path):
+    from turboframe import hosting
+    from turboframe.web import WEB_CHILD_ENV
+
+    monkeypatch.setenv(WEB_CHILD_ENV, "1")
+    context = hosting.HostingContext(user=hosting.Identity("alice", "Alice", ("ops",)),
+                                     workspace=hosting.HostedWorkspace("ops", "Ops", tmp_path),
+                                     home=tmp_path, programs="deny")
+    hosting.use(context)
+    try:
+        async def check(app, pilot):
+            assert not app.console_offered()  # no programs on this server: no local console
+            assert app.consoles_allowed()
+            await connect(app, pilot, "web1")  # SSH starts no program
+            assert len(console.consoles(app)) == 1
+        run(world, check)
+    finally:
+        hosting.use()

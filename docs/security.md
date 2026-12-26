@@ -24,7 +24,8 @@ account, or a plugin the user chose to enable.
 | Server to server copy spreads keys | Never copy private keys; copy through the user's computer if needed | No key file is sent |
 | The wrong host is changed | Host name in the confirmation; type it to destroy | Confirm on another host is refused |
 | A retry repeats a change | The "unknown" result; no automatic retry | Cut the connection halfway |
-| Someone else reaches the web mode | Loopback addresses only; a secret token printed once, exchanged for a cookie; `Host` and `Origin` checked (TurboFrame's web server); consoles can be turned off with `web_consoles` ([web.md](web.md)) | A network address is refused; a request without the token is refused |
+| Someone else reaches the web mode | `--web`: loopback addresses only; a secret token printed once, exchanged for a cookie; `Host` and `Origin` checked (TurboFrame's web server). `--web-config`: TurboFrame's accounts with Argon2id hashes, a throttle, TLS for a network address. Consoles can be turned off with `web_consoles` ([web.md](web.md)) | A network address is refused; a request without the token is refused; `--web-config` with `--home` is refused |
+| One account reaches another's servers or secrets | Each account's own Turbops folder, inventory, known hosts and audit record; the server's SSH agent never reaches a session; an isolation backend, or a server user with nothing else, against reading files by path ([web.md](web.md), "The hosted mode") | The session's folder is the account's; `SSH_AUTH_SOCK` is not passed |
 | A bad dependency | Few, pinned; TurboFrame by commit | The package check in CI |
 
 ## Permissions
