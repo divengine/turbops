@@ -36,7 +36,7 @@ The rest of 0.1.0, in this order unless the owner changes it.
 | Step | What | Was |
 |---|---|---|
 | C1 | Jump hosts: the final host's key is checked too; no agent forwarding ([console.md](console.md), "Jump hosts"). Done | A8 |
-| C2 | Operations and results: effect, confirmation, timeout, the "unknown" result | A3 |
+| C2 | Operations and results: effect, confirmation, timeout, the "unknown" result. Saved commands in the inventory, run apart from Servers > Saved commands after the question their effect asks, each as `command.run` in the audit record ([operations.md](operations.md)). Done | A3 |
 | C3 | Connections: keep, close all, typed errors, a cut halfway is "unknown". Typed errors, each connection in the audit record, "unknown", Servers > Close all connections and Reconnect (Alt+R) ([audit.md](audit.md), "Connections"; [console.md](console.md)). Done | A9 |
 | C4 | Command line: list and show hosts, check a host, with JSON. `turbops hosts list`, `show` and `check`, with `--json` ([cli.md](cli.md)). Done | A4, A10 |
 | C5 | Credentials from the keyring (optional). `password:`, asked each time and never saved; `keyring:` for a password or a key file's passphrase ([inventory.md](inventory.md)). Done | part of A5 |

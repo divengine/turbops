@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The inventory: hosts, groups and profiles, read from one TOML file and checked.
+"""The inventory: hosts, groups, profiles and saved commands, read from one TOML file and checked.
 
 It refuses the secrets it can recognise, and its messages repeat nothing from the file but
 known setting names and ids that passed their check. Nothing here opens a connection or writes a file.
@@ -12,6 +12,7 @@ import binascii
 import hashlib
 import ipaddress
 import re
+import shlex
 import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -28,15 +29,21 @@ DEFAULT_PROFILE = "default"
 MAX_TUNNELS = 16  # per host
 TUNNEL_SIDES = ("local", "remote")  # ssh -L: listen here, reach from the server; ssh -R: listen there, reach from here
 MAX_TLS = 16  # certificates the health panel looks at, per host
+EFFECTS = ("read", "change", "destroy")  # what a saved command does to a server
+MAX_ARGS = 64  # words in a saved command
+MAX_ARG = 4096  # characters in one word
+DEFAULT_TIMEOUT = 60  # seconds a saved command has to end
+MAX_TIMEOUT = 3600
 
 SETTINGS = ("user", "port", "credential", "jump", "key")  # what a host can take from a profile
 HOST_KEYS = frozenset({"address", "groups", "profile", "description", "tunnels", "tls", *SETTINGS})
 TUNNEL_KEYS = frozenset({"name", "side", "listen", "to", "keep", "description"})
 PROFILE_KEYS = frozenset({"description", *SETTINGS})
 GROUP_KEYS = frozenset({"profile", "description"})
-TOP_KEYS = frozenset({"version", "hosts", "groups", "profiles"})
-SECTIONS = ("hosts", "groups", "profiles")
-_KNOWN = TOP_KEYS | HOST_KEYS | PROFILE_KEYS | GROUP_KEYS | TUNNEL_KEYS
+COMMAND_KEYS = frozenset({"argv", "effect", "hosts", "groups", "timeout", "description"})
+TOP_KEYS = frozenset({"version", "hosts", "groups", "profiles", "commands"})
+SECTIONS = ("hosts", "groups", "profiles", "commands")
+_KNOWN = TOP_KEYS | HOST_KEYS | PROFILE_KEYS | GROUP_KEYS | TUNNEL_KEYS | COMMAND_KEYS
 
 _ID = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}\Z")
 _LABEL = re.compile(r"(?!-)[A-Za-z0-9-]{1,63}(?<!-)\Z")
@@ -185,16 +192,43 @@ class Host:
 
 
 @dataclass(frozen=True)
+class Command:
+    """A saved command (docs/inventory.md, "Saved commands"): a list of arguments, never a line for a shell, the
+    effect it declares on a server, the hosts it is offered for (those named, then the members of the groups
+    named, in the inventory's order) and the seconds it has to end."""
+
+    id: str
+    argv: tuple[str, ...]
+    effect: str
+    hosts: tuple[str, ...]
+    timeout: int = DEFAULT_TIMEOUT
+    description: str = ""
+
+    def __post_init__(self):
+        object.__setattr__(self, "argv", tuple(self.argv))
+        object.__setattr__(self, "hosts", tuple(self.hosts))
+
+    def __str__(self) -> str:
+        """The command line a POSIX shell gets, quoted once (transport.ssh.run quotes it the same way)."""
+        return shlex.join(self.argv)
+
+
+@dataclass(frozen=True)
 class Inventory:
     source: str
     digest: str  # SHA-256 of exactly the bytes that were parsed
     hosts: Mapping[str, Host] = field(hash=False)
     groups: Mapping[str, Group] = field(hash=False)
     profiles: Mapping[str, Profile] = field(hash=False)
+    commands: Mapping[str, Command] = field(default_factory=dict, hash=False)
 
     def __post_init__(self):
-        for name in ("hosts", "groups", "profiles"):
+        for name in ("hosts", "groups", "profiles", "commands"):
             object.__setattr__(self, name, _frozen(getattr(self, name)))
+
+    def commands_for(self, host_id: str) -> tuple[Command, ...]:
+        """The saved commands offered for ``host_id``, in the inventory's order."""
+        return tuple(c for c in self.commands.values() if host_id in c.hosts)
 
     def host(self, host_id: str) -> Host:
         try:
@@ -271,9 +305,10 @@ class _Checker:
         hosts = {i: self.host(i, v, groups, profiles) for i, v in self.tables(doc, "hosts").items()}
         hosts = {i: h for i, h in hosts.items() if h is not None}
         self.jumps(hosts)
+        commands = {i: self.command(i, v, hosts, groups) for i, v in self.tables(doc, "commands").items()}
         if self.problems:
             raise InventoryError(self.source, self.problems)
-        return Inventory(self.source, self.digest, hosts, groups, profiles)
+        return Inventory(self.source, self.digest, hosts, groups, profiles, commands)
 
     # ------------------------------------------------------------------ the shape
     def walk(self, value: object, path: str, parent: str | None) -> None:
@@ -416,6 +451,64 @@ class _Checker:
         return Host(i, address, values["port"], values["user"], values["credential"], values["jump"] or None,
                     tuple(member), profile, self.text(t, "description", where) or "", sources, tunnels, tls,
                     values["key"] or None)
+
+    def command(self, i: str, t: dict, hosts: dict, groups: dict) -> Command | None:
+        """``[commands.ID]``: argv, a list of words; effect; the hosts and groups it is for; timeout; description.
+        The words are never repeated in a message."""
+        where = f"commands.{i}"
+        self.known(t, COMMAND_KEYS, where)
+        ok = True
+        argv = t.get("argv")
+        if argv is None:
+            self.bad(where, "needs argv, the command as a list of words: argv = [\"systemctl\", \"status\", \"nginx\"]")
+            ok = False
+        elif not isinstance(argv, list) or not all(isinstance(a, str) for a in argv):
+            self.bad(f"{where}.argv", "must be a list of words, each in quotes; it is not a line for a shell")
+            ok = False
+        elif not argv or not argv[0].strip():
+            self.bad(f"{where}.argv", "must start with the program to run")
+            ok = False
+        elif len(argv) > MAX_ARGS:
+            self.bad(f"{where}.argv", f"has more than {MAX_ARGS} words")
+            ok = False
+        else:
+            for n, a in enumerate(argv, 1):
+                if len(a) > MAX_ARG:
+                    self.bad(f"{where}.argv[{n}]", f"is longer than {MAX_ARG} characters")
+                    ok = False
+                elif not a.isprintable():
+                    self.bad(f"{where}.argv[{n}]", "has control characters or a line break")
+                    ok = False
+        effect = t.get("effect")
+        if effect not in EFFECTS:
+            self.bad(f"{where}.effect" if "effect" in t else where,
+                     "must say what it does to a server: effect = \"read\", \"change\" or \"destroy\"")
+            ok = False
+        timeout = t.get("timeout", DEFAULT_TIMEOUT)
+        if type(timeout) is not int or not 0 < timeout <= MAX_TIMEOUT:
+            self.bad(f"{where}.timeout", f"must be a whole number of seconds from 1 to {MAX_TIMEOUT}")
+            ok = False
+        named: list[str] = []
+        for key, known, kind in (("hosts", hosts, "host"), ("groups", groups, "group")):
+            ids = t.get(key, [])
+            if not isinstance(ids, list) or not all(isinstance(x, str) for x in ids):
+                self.bad(f"{where}.{key}", f"must be a list of {kind} ids")
+                ok = False
+                continue
+            for n, x in enumerate(ids, 1):
+                if self.reference(x, known, f"{where}.{key}[{n}]", kind) is None:
+                    ok = False
+                elif kind == "host":
+                    named.append(x)
+                else:
+                    named += [h for h, host in hosts.items() if x in host.groups]
+        if ok and not named:
+            self.bad(where, "is for no server: set hosts, or groups with servers in them")
+            ok = False
+        description = self.text(t, "description", where) or ""
+        if not ok:
+            return None
+        return Command(i, tuple(argv), effect, tuple(dict.fromkeys(named)), timeout, description)
 
     def tunnels(self, t: dict, where: str) -> tuple[Tunnel, ...]:
         """``[[hosts.ID.tunnels]]``: each with a name unique on the host, where it listens and where it goes."""

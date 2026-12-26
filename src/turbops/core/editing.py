@@ -48,6 +48,8 @@ def put_host(doc: dict, old_id: str | None, new_id: str, fields: Mapping[str, ob
         hosts[new_id] = table
     else:  # rebuilt in order, so a renamed host stays where it was
         doc["hosts"] = {(new_id if k == old_id else k): (table if k == old_id else v) for k, v in hosts.items()}
+        if new_id != old_id:
+            _rename_in_commands(doc, old_id, new_id)
 
 
 def remove_host(doc: dict, host_id: str) -> None:
@@ -55,6 +57,16 @@ def remove_host(doc: dict, host_id: str) -> None:
     if host_id not in hosts:
         raise InventoryError("inventory", [Problem("hosts", "the server to remove is no longer there; reload")])
     del hosts[host_id]
+    _rename_in_commands(doc, host_id, None)
+
+
+def _rename_in_commands(doc: dict, old_id: str, new_id: str | None) -> None:
+    """The saved commands that name a host by id follow it when it is renamed, and drop it when it is removed. A
+    command left for no server makes the inventory invalid, and the change is not saved."""
+    for table in (doc.get("commands") or {}).values():
+        named = table.get("hosts") if isinstance(table, dict) else None
+        if isinstance(named, list) and old_id in named:
+            table["hosts"] = [x for x in (new_id if x == old_id else x for x in named) if x is not None]
 
 
 # ---------------------------------------------------------------------------------------------- saving
@@ -102,11 +114,11 @@ def write_atomically(path: Path, data: bytes) -> None:
 
 # ---------------------------------------------------------------------------------------------- TOML
 def dumps(doc: Mapping[str, object]) -> str:
-    """The inventory in one plain layout: the version, then profiles, groups and hosts, one table each, a
-    host's tunnels after it as ``[[hosts.ID.tunnels]]``. Only what an inventory holds is written: text, whole
+    """The inventory in one plain layout: the version, then profiles, groups, hosts and saved commands, one table
+    each, a host's tunnels after it as ``[[hosts.ID.tunnels]]``. Only what an inventory holds is written: text, whole
     numbers, true and false, lists of text, and lists of tables of those."""
     lines = [HEADER.rstrip("\n"), f"version = {VERSION}"]
-    for section in ("profiles", "groups", "hosts"):
+    for section in ("profiles", "groups", "hosts", "commands"):
         for name, table in (doc.get(section) or {}).items():
             lines += ["", f"[{section}.{_key(name)}]"]
             tables = {k: v for k, v in table.items() if _tables(v)}
@@ -117,7 +129,7 @@ def dumps(doc: Mapping[str, object]) -> str:
                     lines += [f"{_key(k)} = {_value(v)}" for k, v in item.items()]
     unknown = set(doc) - {"version", *SECTIONS}
     if unknown:
-        raise ValueError("only version, profiles, groups and hosts are written")
+        raise ValueError("only version, profiles, groups, hosts and commands are written")
     return "\n".join(lines) + "\n"
 
 

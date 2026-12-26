@@ -27,6 +27,7 @@ _ALGORITHM = re.compile(r"[a-z0-9@._+-]{1,64}\Z")
 _ID = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}\Z")
 _WHO = re.compile(r"[A-Za-z0-9._@$\\ -]{1,64}\Z")
 _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
+_SIGNAL = re.compile(r"[A-Z0-9]{1,16}\Z")
 
 TYPES = {  # a type is a check: a value that fails it is refused
     "fingerprint": lambda v: isinstance(v, str) and bool(_FINGERPRINT.match(v)),
@@ -39,14 +40,18 @@ TYPES = {  # a type is a check: a value that fails it is refused
     "side": lambda v: v in ("local", "remote"),
     "port": lambda v: type(v) is int and 0 < v < 65536,
     "flag": lambda v: type(v) is bool,
-    "purpose": lambda v: v in ("console", "health", "check"),
+    "purpose": lambda v: v in ("console", "health", "check", "command"),
+    "status": lambda v: type(v) is int and 0 < v < 256,
+    "signal": lambda v: isinstance(v, str) and bool(_SIGNAL.match(v)),
 }
 
-OPERATIONS = {  # id: (version, effect, the parameters it declares safe, each with its type)
+OPERATIONS = {  # id: (version, effect, the parameters it declares safe, each with its type); effect None: each
+    # start gives it, from what the operation declares (a saved command's effect, in the inventory)
     "host.trust": (1, "change", {"fingerprint": "fingerprint", "algorithm": "algorithm"}),
     "connection.open": (1, "read", {"purpose": "purpose", "method": "method"}),
     "tunnel.open": (1, "change", {"name": "id", "side": "side", "listen_port": "port", "to_port": "port",
                                   "loopback": "flag", "keep": "flag"}),
+    "command.run": (1, None, {"command": "id"}),
 }
 
 REASONS = {  # code: the details it may carry
@@ -56,10 +61,10 @@ REASONS = {  # code: the details it may carry
     "auth_failed": ("method",), "unreachable": ("seconds",), "timeout": ("seconds",),
     "cancelled_by_user": (), "connection_lost": ("stage",), "not_confirmed": (), "listen_failed": (), "internal": (),
     "credential_unavailable": ("method",), "forwarding_refused": (), "session_refused": (),
-    "no_common_algorithm": (),
+    "no_common_algorithm": (), "command_failed": ("status", "signal"), "command_refused": (),
 }
 _DETAIL_TYPE = {"fingerprint": "fingerprint", "line": "line", "method": "method", "seconds": "seconds",
-                "stage": "stage"}
+                "stage": "stage", "status": "status", "signal": "signal"}
 
 _TABLE = """
 CREATE TABLE IF NOT EXISTS audit (
@@ -131,12 +136,16 @@ class Audit:
 
     def start(self, operation: str, *, host: str | None = None, port: int | None = None,
               jumps: tuple[str, ...] = (), parameters: Mapping[str, object] | None = None,
-              inventory: str | None = None) -> str:
+              inventory: str | None = None, effect: str | None = None) -> str:
         """Write the started record and return its id. AuditError if it cannot be written or a value does
-        not fit its type: the operation must not start then."""
+        not fit its type: the operation must not start then. ``effect`` is given only for an operation whose
+        effect each start declares."""
         if operation not in OPERATIONS:
             raise AuditError("the operation is not declared")
-        op_version, effect, declared = OPERATIONS[operation]
+        op_version, fixed, declared = OPERATIONS[operation]
+        if (fixed is None) == (effect is None) or (effect is not None and effect not in EFFECTS):
+            raise AuditError("the effect is not given, or not one of read, change and destroy")
+        effect = fixed or effect
         parameters = dict(parameters or {})
         if set(parameters) - set(declared) or not all(TYPES[declared[k]](v) for k, v in parameters.items()):
             raise AuditError("a parameter is not declared or does not fit its type")

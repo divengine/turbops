@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import getpass
 import json
+import shlex
 import sys
 from collections.abc import Callable
 
@@ -59,6 +60,8 @@ def describe(host: Host, inventory: Inventory | None = None) -> dict:
     }
     if inventory is not None:
         out["jumps"] = [h.id for h in inventory.chain(host.id)[:-1]]
+        out["commands"] = [{"id": c.id, "argv": list(c.argv), "effect": c.effect, "timeout": c.timeout,
+                            "description": c.description} for c in inventory.commands_for(host.id)]
     return out
 
 
@@ -308,6 +311,8 @@ def text(document: dict) -> str:
                          f"{t['to_host']}:{t['to_port']}" + (" (keep)" if t["keep"] else ""))
         for t in h["tls"]:
             lines.append(f"  tls         {t['name'] + ':' if t['name'] else ''}{t['port']}")
+        for c in h.get("commands", []):
+            lines.append(f"  command     {c['id']} ({c['effect']}): {shlex.join(c['argv'])}")
         return "\n".join(lines)
     if kind == "turbops.host.check":
         where = f"{document['host']}: {document['address']}:{document['port']}"

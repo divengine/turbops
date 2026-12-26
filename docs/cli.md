@@ -66,6 +66,7 @@ As `hosts list` (each element of `hosts`) and `hosts show` (`host`) print it:
 | `sources` | object | For `user`, `port`, `credential`, `jump` and `key`: `host`, `profile:ID` or `built-in` |
 | `tunnels` | list of objects | `name`, `side` (`local` or `remote`), `listen_host`, `listen_port`, `to_host`, `to_port`, `keep`, `description` ([tunnels.md](tunnels.md)) |
 | `tls` | list of objects | `name` ("" for the server itself) and `port` ([health.md](health.md)) |
+| `commands` | list of objects | The saved commands offered for it: `id`, `argv` (a list of strings), `effect`, `timeout`, `description` ([operations.md](operations.md)). The command line lists them and does not run them |
 
 ### The documents
 
