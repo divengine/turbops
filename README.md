@@ -42,7 +42,8 @@ It is part of the Divengine family and uses
 - [MVP](docs/mvp.md): what the first version does and does not do.
 - [Roadmap](docs/roadmap.md): the steps to 0.1.0.
 - [Desktop](docs/desktop.md): running `turbops`, its folder and its keys.
-- [Command line](docs/cli.md): `turbops hosts list`, `show` and `check`, as text or JSON for scripts.
+- [Command line](docs/cli.md): `turbops hosts list`, `show` and `check`, and `turbops audit list`, as text or JSON
+  for scripts.
 - [Inventory](docs/inventory.md): the hosts file.
 - [Host keys](docs/hostkeys.md): how a server's key is checked and trusted.
 - [Consoles](docs/console.md): a server in a console window, directly or through jump hosts.

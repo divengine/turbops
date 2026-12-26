@@ -81,3 +81,35 @@ def test_a_database_that_cannot_be_opened(tmp_path):
     (tmp_path / "dir.db").mkdir()
     with pytest.raises(AuditError):
         Audit(tmp_path / "dir.db", "0").start("host.trust")
+
+
+def test_prune_deletes_only_what_ended_before_the_retention(audit):
+    from datetime import datetime, timedelta, timezone
+    old = audit.start("host.trust", host="old", parameters={"fingerprint": FP})
+    audit.end(old, "success")
+    open_ = audit.start("host.trust", host="open", parameters={"fingerprint": FP})  # never ended
+    recent = audit.start("host.trust", host="recent", parameters={"fingerprint": FP})
+    audit.end(recent, "success")
+    later = datetime.now(timezone.utc) + timedelta(days=30)
+    assert audit.prune(365, now=later) == 0
+    assert audit.prune(29, now=later) == 2  # both ended records are now older than 29 days
+    assert [r.host for r in audit.records()] == ["open"]  # one never ended stays: it reads as unknown
+    assert open_
+    for days in (0, -1, 36501, 1.5, True):
+        with pytest.raises(AuditError):
+            audit.prune(days)
+
+
+def test_prune_without_a_database_creates_none(tmp_path):
+    audit = Audit(tmp_path / "turbops.db", "0.0.1")
+    assert audit.prune() == 0 and not audit.path.exists()
+
+
+def test_an_inventory_edit_is_typed(audit):
+    record = audit.start("inventory.edit", host="app1", parameters={"action": "edit", "previous": "app0"})
+    audit.end(record, "failure", "inventory_refused")
+    (found,) = audit.records()
+    assert (found.effect, dict(found.parameters), found.reason) == \
+        ("change", {"action": "edit", "previous": "app0"}, "inventory_refused")
+    with pytest.raises(AuditError):
+        audit.start("inventory.edit", host="app1", parameters={"action": "rename"})

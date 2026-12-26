@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The audit record: typed fields, no free text, written in two steps (docs/audit.md).
 
-This is the minimal store of roadmap step S3: the database, its ``audit`` table, and the operations declared
-below. Every value is checked against its type on the way in; one that does not fit is refused, never stored.
-A record still marked started is read as ``unknown``.
+The database, its ``audit`` table, and the operations declared below. Every value is checked against its type on
+the way in; one that does not fit is refused, never stored. A record still marked started is read as ``unknown``.
+Records ended longer ago than the retention (365 days unless set) are deleted by ``prune``; one never ended is
+never deleted.
 """
 from __future__ import annotations
 
@@ -15,10 +16,12 @@ import secrets
 import sqlite3
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 SCHEMA = 1
+RETENTION_DAYS = 365  # records kept after they ended, unless settings.json says otherwise
+MAX_RETENTION_DAYS = 36500
 EFFECTS = ("read", "change", "destroy")
 RESULTS = ("success", "failure", "cancelled", "unknown")
 
@@ -41,6 +44,7 @@ TYPES = {  # a type is a check: a value that fails it is refused
     "port": lambda v: type(v) is int and 0 < v < 65536,
     "flag": lambda v: type(v) is bool,
     "purpose": lambda v: v in ("console", "health", "check", "command"),
+    "action": lambda v: v in ("add", "edit", "remove"),
     "status": lambda v: type(v) is int and 0 < v < 256,
     "signal": lambda v: isinstance(v, str) and bool(_SIGNAL.match(v)),
 }
@@ -53,6 +57,7 @@ OPERATIONS = {  # id: (version, effect, the parameters it declares safe, each wi
                                   "loopback": "flag", "keep": "flag"}),
     "command.run": (1, None, {"command": "id"}),
     "command.send": (1, None, {"command": "id"}),
+    "inventory.edit": (1, "change", {"action": "action", "previous": "id"}),
 }
 
 REASONS = {  # code: the details it may carry
@@ -63,7 +68,7 @@ REASONS = {  # code: the details it may carry
     "cancelled_by_user": (), "connection_lost": ("stage",), "not_confirmed": (), "listen_failed": (), "internal": (),
     "credential_unavailable": ("method",), "forwarding_refused": (), "session_refused": (),
     "no_common_algorithm": (), "command_failed": ("status", "signal"), "command_refused": (),
-    "input_refused": (),
+    "input_refused": (), "inventory_refused": (), "write_failed": (),
 }
 _DETAIL_TYPE = {"fingerprint": "fingerprint", "line": "line", "method": "method", "seconds": "seconds",
                 "stage": "stage", "status": "status", "signal": "signal"}
@@ -211,6 +216,23 @@ class Audit:
         return [Record(r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], tuple(json.loads(r[9])),
                        json.loads(r[10]), r[11] if r[2] else "unknown", r[12], json.loads(r[13]), r[14], r[15])
                 for r in rows]
+
+
+    def prune(self, days: int = RETENTION_DAYS, now: datetime | None = None) -> int:
+        """Delete the records that ended more than ``days`` days ago; return how many. Records never ended are kept:
+        they read as unknown, and are what an interrupted change leaves behind."""
+        if type(days) is not int or not 0 < days <= MAX_RETENTION_DAYS:
+            raise AuditError("the retention is not a whole number of days from 1 to 36500")
+        if not self.path.exists():
+            return 0
+        limit = ((now or datetime.now(timezone.utc)) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+        db = self._connect()
+        try:
+            return db.execute("DELETE FROM audit WHERE ended IS NOT NULL AND ended < ?", (limit,)).rowcount
+        except sqlite3.Error as e:
+            raise AuditError(f"the audit records cannot be pruned ({type(e).__name__})") from None
+        finally:
+            db.close()
 
 
 def _now() -> str:

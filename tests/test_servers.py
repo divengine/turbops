@@ -220,3 +220,57 @@ def test_a_keyring_server_is_kept_as_it_is_and_takes_an_optional_key_file():
     entry.method = "agent"
     got = fields(entry, db1)
     assert (got["credential"], got["key"]) == ("agent:", None)
+
+
+def edits(home):
+    from turbops.core.audit import Audit
+    return [(r.host, dict(r.parameters), r.result, r.reason) for r in Audit(home.database, "x").records()
+            if r.operation == "inventory.edit"]
+
+
+def test_each_change_to_the_inventory_is_recorded(tmp_path):
+    async def check(app, pilot, home):
+        app.run_command(CM_ADD)
+        d = await dialog(app, pilot)
+        d.name_line.data, d.address_line.data, d.user_line.data = "app1", "deploy@app.test", "deploy"
+        await ok(pilot, d)  # refused by the inventory's rules: recorded, nothing saved
+        again = await dialog(app, pilot)
+        again.address_line.data = "app.example.test"
+        await ok(pilot, again)
+        app.servers.list.focus_item([h.id for h in app.servers.hosts].index("app1"))
+        app.run_command(CM_EDIT)
+        d = await dialog(app, pilot)
+        d.name_line.data = "app2"
+        await ok(pilot, d)
+        app.servers.list.focus_item([h.id for h in app.servers.hosts].index("app2"))
+        app.run_command(CM_REMOVE)
+        for _ in range(10):
+            await pilot.pause()
+        await pilot.press("y")
+        for _ in range(10):
+            await pilot.pause()
+        assert edits(home) == [
+            ("app1", {"action": "add"}, "failure", "inventory_refused"),
+            ("app1", {"action": "add"}, "success", None),
+            ("app2", {"action": "edit", "previous": "app1"}, "success", None),
+            ("app2", {"action": "remove"}, "success", None)]
+    run(tmp_path, check)
+
+
+def test_a_change_whose_record_cannot_be_written_is_not_saved(tmp_path, monkeypatch):
+    from turbops.core.audit import Audit, AuditError
+
+    def refuse(self, operation, **kwargs):
+        raise AuditError("the audit record cannot be written (OperationalError)")
+
+    async def check(app, pilot, home):
+        monkeypatch.setattr(Audit, "start", refuse)
+        app.run_command(CM_ADD)
+        d = await dialog(app, pilot)
+        d.name_line.data, d.address_line.data, d.user_line.data = "app1", "app.example.test", "deploy"
+        await ok(pilot, d)
+        again = await dialog(app, pilot)
+        assert "Not saved: its audit record could not be written." in str(again.problem.render())
+        assert home.inventory.read_text(encoding="utf-8") == INVENTORY
+        await pilot.press("escape")
+    run(tmp_path, check)
