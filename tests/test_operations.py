@@ -179,7 +179,14 @@ def test_a_command_record_must_say_its_effect_and_only_that_one(tmp_path):
         audit.start("host.trust", host="web1", effect="read")
     with pytest.raises(AuditError):  # never the command line
         audit.start("command.run", host="web1", parameters={"command": "rm -rf /"}, effect="destroy")
+    with pytest.raises(AuditError):
+        audit.start("command.send", host="web1", parameters={"command": "c"})
     assert audit.records() == []
+    sent = audit.start("command.send", host="web1", parameters={"command": "c"}, effect="destroy")
+    audit.end(sent, "failure", "input_refused")
+    [record] = audit.records()
+    assert (record.operation, record.effect, record.result, record.reason) == \
+        ("command.send", "destroy", "failure", "input_refused")
 
 
 # ---------------------------------------------------------------------------------------------- the transport

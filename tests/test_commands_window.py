@@ -236,3 +236,80 @@ def test_exit_stops_a_running_command_after_saying_its_result_will_be_unknown(sa
 def test_output_is_shown_without_terminal_sequences_or_control_characters():
     data = b"\x1b[2J\x1b]0;title\x07ok\tdone\r\nprogress 10%\rprogress 100%\n\x07bell\n"
     assert commands.shown(data) == ["ok      done", "progress 100%", "?bell"]
+
+
+# ---------------------------------------------------------------------------------------------- typed in the console
+async def type_in(app, pilot, host, command):
+    app.servers.list.focus_item([h.id for h in app.servers.hosts].index(host))
+    app.run_command(CM_COMMANDS)
+    await settle(pilot, 6)
+    [dialog] = dialogs(app, CommandsDialog)
+    dialog.list.focus_item([c.id for c in dialog.offered].index(command))
+    dialog.end_modal(Cmd.YES)
+    await settle(pilot, 8)
+
+
+def test_type_in_console_needs_the_servers_console_open_and_types_nothing_without_it(saved):
+    async def check(app, pilot):
+        hints = []
+        app.hint = hints.append
+        await type_in(app, pilot, "web1", "uptime")
+        assert hints and "Open web1's console first" in hints[-1]
+        assert not records(saved, "command.send") and not saved["ran"]
+    run(saved, check)
+
+
+def test_a_read_is_typed_in_the_console_without_enter_and_recorded_as_sent(saved):
+    async def check(app, pilot):
+        await connect(app, pilot, "web1")
+        [channel] = saved["channels"]
+        hints = []
+        app.hint = hints.append
+        await type_in(app, pilot, "web1", "wipe")  # a destroy: the server's id typed first
+        [dialog] = dialogs(app, TypeHostDialog)
+        assert "Type web1 to type it in the console." in dialog.text
+        dialog.answer.data = "web1"
+        dialog.end_modal(Cmd.OK)
+        await settle(pilot, 8)
+        sent = channel.sent
+        assert b"rm -rf '/srv/cache dir'" in sent and b"\r" not in sent and b"\n" not in sent  # never Enter
+        assert not saved["ran"] and not saved["connections"]  # nothing run apart
+        [record] = records(saved, "command.send")
+        assert (record.effect, record.host, dict(record.parameters), record.result) == \
+            ("destroy", "web1", {"command": "wipe"}, "success")
+        assert "typed in web1's console, not run" in hints[-1]
+    run(saved, check)
+
+
+def test_a_change_answered_no_is_not_typed(saved):
+    async def check(app, pilot):
+        await connect(app, pilot, "web1")
+        [channel] = saved["channels"]
+        before = channel.sent
+        await type_in(app, pilot, "web1", "restart")
+        [question] = dialogs(app, MessageBox)
+        assert "Type restart in the console of web1? It changes the server." in question._text
+        question.end_modal(Cmd.NO)
+        await settle(pilot)
+        assert channel.sent == before
+        [record] = records(saved, "command.send")
+        assert (record.result, record.reason) == ("cancelled", "not_confirmed")
+    run(saved, check)
+
+
+def test_a_change_whose_record_cannot_be_written_is_not_typed(saved, monkeypatch):
+    def refuse(self, operation, **kwargs):
+        raise AuditError("the audit record cannot be written (OperationalError)")
+
+    async def check(app, pilot):
+        await connect(app, pilot, "web1")
+        [channel] = saved["channels"]
+        before = channel.sent
+        monkeypatch.setattr(Audit, "start", refuse)
+        await type_in(app, pilot, "web1", "restart")
+        dialogs(app, MessageBox)[0].end_modal(Cmd.YES)
+        await settle(pilot)
+        said = dialogs(app, MessageBox)
+        assert said and "could not be written, so it was not typed" in said[0]._text
+        assert channel.sent == before
+    run(saved, check)

@@ -40,7 +40,7 @@ The rest of 0.1.0, in this order unless the owner changes it.
 | C3 | Connections: keep, close all, typed errors, a cut halfway is "unknown". Typed errors, each connection in the audit record, "unknown", Servers > Close all connections and Reconnect (Alt+R) ([audit.md](audit.md), "Connections"; [console.md](console.md)). Done | A9 |
 | C4 | Command line: list and show hosts, check a host, with JSON. `turbops hosts list`, `show` and `check`, with `--json` ([cli.md](cli.md)). Done | A4, A10 |
 | C5 | Credentials from the keyring (optional). `password:`, asked each time and never saved; `keyring:` for a password or a key file's passphrase ([inventory.md](inventory.md)). Done | part of A5 |
-| C6 | Saved commands: argument lists with an effect; previewed, confirmed and recorded in a session | A11, B6 |
+| C6 | Saved commands: argument lists with an effect; previewed, confirmed and recorded in a session. Type in console: typed in the server's open console without Enter, after the question its effect asks, as `command.send` in the audit record ([operations.md](operations.md)). Done | A11, B6 |
 | C7 | Audit: all operations, `audit list --json`, retention, leak test | A12 |
 | C8 | Local console, from TurboFrame: Servers > Local console, Alt+L ([console.md](console.md)). Done | B5 |
 | C9 | Web mode: SSH and local consoles off unless turned on | B7 |

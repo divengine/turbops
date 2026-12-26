@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Saved commands on the desktop (docs/operations.md): Servers > Saved commands lists the commands the inventory
-offers for a server, shows each as the line the server will run, and runs the chosen one apart, without a
-terminal, in a window of its own, after the confirmation its effect asks for. Each run is in the audit record as
-``command.run``; a change or a destroy whose record cannot be written does not run."""
+offers for a server, shows each as the line the server will run, and, after the confirmation its effect asks for,
+runs the chosen one apart, without a terminal, in a window of its own (``command.run``), or types it into the
+server's open console without pressing Enter (``command.send``). A change or a destroy whose record cannot be
+written does neither."""
 from __future__ import annotations
 
 import asyncio
@@ -71,7 +72,8 @@ class CommandList(ListBox):
 
 
 class CommandsDialog(TVDialog):
-    """A server's saved commands. Run takes the one under the cursor."""
+    """A server's saved commands. Run (OK) runs the one under the cursor apart; Type in console (YES) types it in
+    the server's open console, without Enter."""
 
     DEFAULT_CSS = """
     CommandsDialog { width: 90; height: 22; }
@@ -90,6 +92,7 @@ class CommandsDialog(TVDialog):
         yield self.text
         with Horizontal(classes="dlg-buttons"):
             yield Button("~R~un", Cmd.OK, is_default=True, id="run")
+            yield Button("~T~ype in console", Cmd.YES, id="type")
             yield Button("Cancel", Cmd.CANCEL, id="cancel")
 
     def on_mount(self) -> None:
@@ -107,9 +110,10 @@ class CommandsDialog(TVDialog):
         return self.offered[index] if 0 <= index < len(self.offered) else None
 
 
-def ask_yes_no(host: Host, command: Command) -> MessageBox:
+def ask_yes_no(host: Host, command: Command, typed: bool = False) -> MessageBox:
     """For a change: Yes or No, with No pressed by Enter."""
-    text = f"Run {command.id} on {host.id}? It changes the server.\n$ {command}"
+    verb = f"Type {command.id} in the console of" if typed else f"Run {command.id} on"
+    text = f"{verb} {host.id}? It changes the server.\n$ {command}"
     return MessageBox("Run a saved command", text, [("~Y~es", Cmd.YES, "yes"), ("~N~o", Cmd.NO, "no")],
                       width=max(48, min(90, len(text) + 8)), default=1)
 
@@ -123,10 +127,10 @@ class TypeHostDialog(TVDialog):
     TypeHostDialog InputLine { width: 1fr; }
     """
 
-    def __init__(self, host: Host, command: Command) -> None:
+    def __init__(self, host: Host, command: Command, typed: bool = False) -> None:
         super().__init__(title="Run a destructive command")
         self.text = (f"{command.id} destroys something on {host.id}, and cannot be undone by Turbops.\n"
-                     f"$ {command}\nType {host.id} to run it.")
+                     f"$ {command}\nType {host.id} to {'type it in the console' if typed else 'run it'}.")
         self.answer = InputLine(max_len=64)
         self.value = ""
 
@@ -148,18 +152,18 @@ class TypeHostDialog(TVDialog):
         super().end_modal(command)
 
 
-async def confirmed(app, host: Host, command: Command) -> bool:
+async def confirmed(app, host: Host, command: Command, typed: bool = False) -> bool:
     """The question the command's effect asks for, never weaker (core.operations.confirmation)."""
     asked = operations.confirmation(command.effect)
     if asked == operations.NONE:
         return True
     if asked == operations.YES_NO:
-        return await app.run_dialog(ask_yes_no(host, command)) == Cmd.YES
-    dialog = TypeHostDialog(host, command)
+        return await app.run_dialog(ask_yes_no(host, command, typed)) == Cmd.YES
+    dialog = TypeHostDialog(host, command, typed)
     if await app.run_dialog(dialog) != Cmd.OK:
         return False
     if dialog.value.strip() != host.id:
-        app.hint(f"Not run: what was typed is not {host.id}.")
+        app.hint(f"Not {'typed' if typed else 'run'}: what was typed is not {host.id}.")
         return False
     return True
 
@@ -251,12 +255,64 @@ def running(app) -> list[RunWindow]:
 
 
 async def choose(app, host: Host) -> RunWindow | None:
-    """Servers > Saved commands: the dialog, then the chosen command run."""
+    """Servers > Saved commands: the dialog, then the chosen command run apart or typed in the console."""
     offered = app.inventory.commands_for(host.id) if app.inventory is not None else ()
     dialog = CommandsDialog(host, offered)
-    if await app.run_dialog(dialog) != Cmd.OK or dialog.chosen is None:
+    answer = await app.run_dialog(dialog)
+    if answer not in (Cmd.OK, Cmd.YES) or dialog.chosen is None:
+        return None
+    if answer == Cmd.YES:
+        await send_saved(app, host, dialog.chosen)
         return None
     return await run_saved(app, host, dialog.chosen)
+
+
+def console_of(app, host: Host):
+    """The server's open console: the one on top if it is this server's, else the first one open."""
+    from turbops.desktop import console
+
+    open_ = [w for w in console.consoles(app) if w.host.id == host.id and w.open
+             and getattr(w.view, "session", None) is not None]
+    top = app.active_window()
+    return top if top in open_ else (open_[0] if open_ else None)
+
+
+async def send_saved(app, host: Host, command: Command) -> bool:
+    """Type ``command`` in ``host``'s open console, without Enter: you read it at the prompt and run it, or not.
+    Confirmed as its effect asks and recorded first, as ``command.send``: a change or a destroy whose record
+    cannot be written is not typed. The record says it was typed, never whether it ran."""
+    shell = console_of(app, host)
+    if shell is None:
+        app.hint(f"Open {host.id}'s console first (Enter in the server list), then Type in console.")
+        return False
+    audit = Audit(app.home.database, __version__)
+    digest = app.inventory.digest if app.inventory is not None else None
+    if not await confirmed(app, host, command, typed=True):
+        with contextlib.suppress(AuditError):
+            audit.end(_start(audit, app, host, command, digest, "command.send"), "cancelled", "not_confirmed")
+        return False
+    if shell is not console_of(app, host):  # closed while asking
+        app.hint(f"{host.id}'s console closed meanwhile: nothing was typed.")
+        return False
+    try:
+        record = connections.Record(audit, _start(audit, app, host, command, digest, "command.send"))
+    except AuditError:
+        if command.effect != "read":
+            await app.run_dialog(information("Not typed", f"{command.id} changes {host.id}, and its audit record "
+                                                          "could not be written, so it was not typed."))
+            return False
+        app.hint(f"{host.id}: the audit record of {command.id} could not be written.")
+        record = None
+    typed = shell.view.session.send_paste(str(command))
+    if record is not None:
+        record.end("success") if typed else record.end("failure", "input_refused")
+    app.raise_window(shell)
+    app.call_after_refresh(shell.view.focus)
+    if typed:
+        app.hint(f"{command.id} typed in {host.id}'s console, not run: read it, then press Enter to run it.")
+    else:
+        app.hint(f"{host.id}'s console did not take {command.id}: nothing was typed.")
+    return typed
 
 
 async def run_saved(app, host: Host, command: Command) -> RunWindow | None:
@@ -305,11 +361,12 @@ async def run_saved(app, host: Host, command: Command) -> RunWindow | None:
     return window
 
 
-def _start(audit: Audit, app, host: Host, command: Command, digest: str | None) -> str:
+def _start(audit: Audit, app, host: Host, command: Command, digest: str | None,
+           operation: str = "command.run") -> str:
     from turbops.desktop import console
 
     chain = console.hops(app, host) or (host,)
-    return audit.start("command.run", host=host.id, port=host.port, jumps=tuple(h.id for h in chain[:-1]),
+    return audit.start(operation, host=host.id, port=host.port, jumps=tuple(h.id for h in chain[:-1]),
                        parameters={"command": command.id}, inventory=digest, effect=command.effect)
 
 
