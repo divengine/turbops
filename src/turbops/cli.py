@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The command line: ``turbops`` opens the desktop (docs/desktop.md); ``turbops hosts`` reads the inventory and
-checks host keys, for scripts too (docs/cli.md)."""
+checks host keys, and ``turbops audit list`` reads the audit record, for scripts too (docs/cli.md)."""
 from __future__ import annotations
 
 import argparse
@@ -34,6 +34,20 @@ def parser() -> argparse.ArgumentParser:
         a.add_argument("--json", action="store_true", help="print a JSON document (docs/cli.md)")
         a.add_argument("--home", metavar="FOLDER", type=Path, default=argparse.SUPPRESS,
                        help="Turbops's folder, with the inventory")
+    audit = commands.add_parser("audit", help="the audit record (docs/audit.md)",
+                                description="The audit record. Nothing here changes it.")
+    audit_actions = audit.add_subparsers(dest="action", metavar="ACTION", required=True)
+    listing = audit_actions.add_parser("list", help="the newest records, oldest first",
+                                       description="The newest records that match, oldest first.")
+    listing.add_argument("--host", metavar="ID", help="only this host's records, or those through it as a jump host")
+    listing.add_argument("--operation", metavar="OP", help="only this operation, such as command.run")
+    listing.add_argument("--result", metavar="RESULT", help="only success, failure, cancelled or unknown")
+    listing.add_argument("--since", metavar="DATE", help="only those started on DATE (YYYY-MM-DD, UTC) or later")
+    listing.add_argument("--limit", metavar="N", type=int, default=50, help="at most the newest N (default 50)")
+    listing.add_argument("--all", action="store_true", help="every record that matches, with no limit")
+    listing.add_argument("--json", action="store_true", help="print a JSON document (docs/cli.md)")
+    listing.add_argument("--home", metavar="FOLDER", type=Path, default=argparse.SUPPRESS,
+                         help="Turbops's folder, with the audit record")
     return p
 
 
@@ -46,6 +60,12 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         where = home.Home((args.home or home.folder()).expanduser().absolute())
         return hosts.run(where, args.action, getattr(args, "host", None), args.json)
+    if args.command == "audit":
+        from turbops import audits
+
+        where = home.Home((args.home or home.folder()).expanduser().absolute())
+        return audits.run(where, args.json, args.host, args.operation, args.result, args.since,
+                          None if args.all else args.limit)
     where = home.Home((args.home or home.folder()).expanduser().absolute())
     try:
         where.prepare()

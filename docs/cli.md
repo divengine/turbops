@@ -1,13 +1,14 @@
 # Command line
 
-Roadmap step C4. Besides opening the desktop, `turbops` answers a few questions about your servers from the
-command line, as text for people or as JSON for scripts. Nothing here changes a file, trusts a key, or opens a
-shell.
+Roadmap steps C4 and C7. Besides opening the desktop, `turbops` answers a few questions about your servers and
+its audit record from the command line, as text for people or as JSON for scripts. Nothing here changes a file,
+trusts a key, or opens a shell.
 
 ```text
 turbops [--home FOLDER] hosts list [--json]
 turbops [--home FOLDER] hosts show ID [--json]
 turbops [--home FOLDER] hosts check ID [--json]
+turbops [--home FOLDER] audit list [--host ID] [--operation OP] [--result RESULT] [--since DATE] [--limit N | --all] [--json]
 ```
 
 `--home` may also come after the command. Without it, Turbops's usual folder is used ([desktop.md](desktop.md)).
@@ -18,6 +19,22 @@ These commands never create the folder or the inventory.
 | `hosts list` | Every host in the inventory, resolved (profiles applied), sorted by id | none |
 | `hosts show ID` | One host, resolved, with the jump hosts it is reached through | none |
 | `hosts check ID` | Asks the server for its host key and compares it with known_hosts ([hostkeys.md](hostkeys.md)) | yes |
+| `audit list` | The newest audit records, oldest first ([audit.md](audit.md)) | none |
+
+## audit list
+
+The audit record, newest 50 by default, oldest of them first. Filters, all together:
+
+| Option | Keeps |
+|---|---|
+| `--host ID` | Records of that host, or reached through it as a jump host |
+| `--operation OP` | One operation: `host.trust`, `connection.open`, `tunnel.open`, `command.run`, `command.send`, `inventory.edit` |
+| `--result RESULT` | `success`, `failure`, `cancelled` or `unknown` (a record never ended) |
+| `--since DATE` | Records started on that day (`YYYY-MM-DD`, UTC) or later |
+| `--limit N`, `--all` | The newest N that match; every one |
+
+It only reads: it creates no folder and no database, and deletes nothing (the retention is the desktop's,
+[audit.md](audit.md), "Retention"). There is no free text in a record to print, only typed values.
 
 ## hosts check
 
@@ -75,6 +92,7 @@ As `hosts list` (each element of `hosts`) and `hosts show` (`host`) print it:
 | `turbops.hosts` | `hosts list` | `inventory` (`path`, `digest`: the SHA-256 of the file as read), `hosts` |
 | `turbops.host` | `hosts show` | `inventory`, `host` |
 | `turbops.host.check` | `hosts check` | below |
+| `turbops.audit` | `audit list` | `database` (its path), `total` (records in it), `records` (below) |
 | `turbops.error` | any, when it is not done | `reason`, `message`, `problems` |
 
 `turbops.host.check`:
@@ -91,8 +109,12 @@ As `hosts list` (each element of `hosts`) and `hosts show` (`host`) print it:
 | `message` | A sentence for people. Scripts should use `state` and `reason` |
 | `unreadable` | Lines of the known_hosts files that were not used: `file`, `line`, `reason`, never the line's text |
 
+`turbops.audit` `records`: each with the fields of [audit.md](audit.md), "A record": `id`, `started`, `ended`
+(null while started), `who`, `operation`, `operation_version`, `effect`, `host`, `port`, `jumps`, `parameters`,
+`result` (`unknown` while started), `reason`, `details`, `inventory`, `version`.
+
 `turbops.error` `reason`: `inventory_missing`, `inventory_invalid` (with `problems`, each `where` and `what`,
-never the file's text) or `no_such_host`.
+never the file's text) or `no_such_host`; for `audit list`, `bad_filter` (exit 2) or `audit_unreadable`.
 
 Example:
 

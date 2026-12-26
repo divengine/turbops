@@ -1,11 +1,13 @@
 # Audit: design
 
-Status: the minimal store is in place (roadmap step S3): the database `turbops.db` in Turbops's folder, its
-`audit` table, `host.trust`, `tunnel.open` (T2), `connection.open` (C3), `command.run` (C2) and `command.send` (C6). The full store comes in C7. See the [roadmap](roadmap.md).
+Status: in place (roadmap step C7). The database `turbops.db` in Turbops's folder and its `audit` table hold
+every operation: `host.trust`, `tunnel.open` (T2), `connection.open` (C3), `command.run` (C2), `command.send`
+(C6) and `inventory.edit` (C7). `turbops audit list` reads them ([cli.md](cli.md)); records older than the
+retention are deleted; the leak test runs in CI. See the [roadmap](roadmap.md).
 
 ## A record
 
-One per operation that touches a host or its trust. **Every field has a type, and
+One per operation that touches a host, its trust, or the inventory. **Every field has a type, and
 there is no free text:**
 
 | Field | Type | Example |
@@ -45,6 +47,8 @@ type. A new code is a change to this document and its tests.
 | `command_failed` | `status` (an exit status from 1 to 255) or `signal` (its name, such as `TERM`), or none when the server sent one out of range |
 | `command_refused` | none: the server would not run a command at all |
 | `input_refused` | none: the console did not take the typed line (its input was full) |
+| `inventory_refused` | none: the change would make the inventory invalid, or the file changed since it was read |
+| `write_failed` | none: the inventory could not be written |
 | `internal` | none |
 
 **Why not free text:** an error message from a server or a library can contain
@@ -68,6 +72,14 @@ variables, error messages from servers or libraries, and parameters not declared
   when Turbops opens again is shown as `unknown`, never as success.
 - **Local and private:** only its user can read the file.
 - **Not tamper-proof:** the user can edit or delete it. It is a record, not evidence.
+
+## Retention
+
+A record that ended more than **365 days** ago is deleted when the desktop starts. A record never ended is never
+deleted: it reads as `unknown`, and is what an interrupted change leaves behind. The number of days is
+`audit_days` in `settings.json` ([desktop.md](desktop.md), "Its folder"), a whole number from 1 to 36500, set by
+hand. If the old records cannot be deleted, all are kept and a hint says so. `turbops audit list` never deletes
+anything.
 
 ## Trust (S3) before the full store
 
@@ -165,6 +177,21 @@ in the console is never recorded. The record is written after the question and b
 | The console did not take it | `failure` | `input_refused` |
 | Answered No, or the server's id typed wrong | `cancelled` | `not_confirmed` |
 
+## Inventory changes (C7)
+
+The server dialog's add, edit and remove change the inventory: each is `inventory.edit`, version 1, effect
+`change`, with the host's id (its new id, when renamed), the SHA-256 of the file before the change, and the
+parameters `action` (`add`, `edit` or `remove`) and, when the host was renamed, `previous` (its old id). Never a
+value from the file. **A change whose started record cannot be written is not saved.**
+
+| How it ends | Result | Reason |
+|---|---|---|
+| Saved | `success` | none |
+| Refused by the inventory's rules, or the file changed meanwhile | `failure` | `inventory_refused` |
+| The file could not be written | `failure` | `write_failed` |
+
+Editing `hosts.toml` by hand is not recorded: Turbops does not see it happen.
+
 ## Which step gives what
 
 | Step | Gives |
@@ -175,10 +202,13 @@ in the console is never recorded. The record is written after the question and b
 | C3 connections | Opened, closed, lost, with the jump chain |
 | C4 check | Nothing new: asking a server for its key logs in nowhere, and the login to a jump host is `connection.open` for `check` |
 | C6 saved commands | `command.send`: the saved command's id and effect, typed or not; never the session |
-| C7 audit | All operations, `audit list --json`, retention |
+| C7 audit | `inventory.edit`, `audit list --json`, retention, the leak test |
 
 ## Tests
 
 From S3: a trust whose record cannot be written does not change `known_hosts`.
-From C7: a known fake secret goes through every step that records, and is
-searched for in the database file and in the logs. It must not be found.
+From C7 (`tests/test_leaks.py`): a known fake secret goes through every step that records (a password typed and
+a keyring's secret, each refused by a server whose words repeat it; a saved command whose words, output and error
+output hold it, run apart and typed in a console), and is then searched for in every file of Turbops's folder
+but the inventory, in `turbops audit list --json`, in the logs and in what was printed. It must not be found;
+the test also checks that it reached the screen, and that its search finds it where it is.

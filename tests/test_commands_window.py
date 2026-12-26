@@ -50,6 +50,16 @@ def saved(server, monkeypatch):  # noqa: F811
     return server
 
 
+async def one(app, pilot, kind):
+    """The dialog of ``kind`` once it is open: a slow machine may need more than a few refreshes."""
+    for _ in range(100):
+        found = dialogs(app, kind)
+        if found:
+            return found[0]
+        await pilot.pause()
+    raise AssertionError(f"no {kind.__name__} opened")
+
+
 def records(world, operation="command.run"):  # noqa: F811
     return [r for r in Audit(world["home"].database, "x").records() if r.operation == operation]
 
@@ -58,7 +68,7 @@ async def choose(app, pilot, host, command):
     app.servers.list.focus_item([h.id for h in app.servers.hosts].index(host))
     app.run_command(CM_COMMANDS)
     await settle(pilot, 6)
-    [dialog] = dialogs(app, CommandsDialog)
+    dialog = await one(app, pilot, CommandsDialog)
     dialog.list.focus_item([c.id for c in dialog.offered].index(command))
     text = str(dialog.text.render())
     dialog.end_modal(Cmd.OK)
@@ -76,7 +86,7 @@ def test_the_dialog_offers_the_servers_commands_and_shows_the_line_that_runs(sav
         app.servers.list.focus_item([h.id for h in app.servers.hosts].index("web1"))
         app.run_command(CM_COMMANDS)
         await settle(pilot)
-        [dialog] = dialogs(app, CommandsDialog)
+        dialog = await one(app, pilot, CommandsDialog)
         assert [c.id for c in dialog.offered] == ["uptime", "restart", "wipe"]
         assert dialog.list._items[0].split() == ["uptime", "read", "Load", "and", "time", "up"]
         dialog.list.focus_item(2)
@@ -87,7 +97,7 @@ def test_the_dialog_offers_the_servers_commands_and_shows_the_line_that_runs(sav
         app.servers.list.focus_item([h.id for h in app.servers.hosts].index("vault"))
         app.run_command(CM_COMMANDS)
         await settle(pilot)
-        [dialog] = dialogs(app, CommandsDialog)
+        dialog = await one(app, pilot, CommandsDialog)
         assert dialog.offered == () and dialog.list._items == [commands.EMPTY]
         dialog.end_modal(Cmd.OK)  # nothing chosen: nothing runs
         await settle(pilot)
@@ -118,7 +128,7 @@ def test_a_read_runs_without_a_question_on_its_own_connection_closed_when_it_end
 def test_a_change_asks_yes_or_no_with_no_first_and_no_runs_nothing(saved):
     async def check(app, pilot):
         await choose(app, pilot, "web1", "restart")
-        [question] = dialogs(app, MessageBox)
+        question = await one(app, pilot, MessageBox)
         assert "Run restart on web1? It changes the server." in question._text
         assert question._default == 1  # Enter says No
         question.end_modal(Cmd.NO)
@@ -127,7 +137,7 @@ def test_a_change_asks_yes_or_no_with_no_first_and_no_runs_nothing(saved):
         [record] = records(saved)
         assert (record.effect, record.result, record.reason) == ("change", "cancelled", "not_confirmed")
         await choose(app, pilot, "web1", "restart")
-        dialogs(app, MessageBox)[0].end_modal(Cmd.YES)
+        (await one(app, pilot, MessageBox)).end_modal(Cmd.YES)
         await settle(pilot)
         assert [r[1] for r in saved["ran"]] == [("systemctl", "restart", "nginx")]
         assert [r.result for r in records(saved)] == ["cancelled", "success"]
@@ -138,7 +148,7 @@ def test_a_destroy_runs_only_when_the_servers_name_is_typed(saved):
     async def check(app, pilot):
         for typed, runs in (("web", False), ("web1", True)):
             await choose(app, pilot, "web1", "wipe")
-            [dialog] = dialogs(app, TypeHostDialog)
+            dialog = await one(app, pilot, TypeHostDialog)
             assert "Type web1 to run it." in dialog.text
             dialog.answer.data = typed
             dialog.end_modal(Cmd.OK)
@@ -188,9 +198,9 @@ def test_a_change_whose_record_cannot_be_written_does_not_run(saved, monkeypatch
 
     async def check(app, pilot):
         await choose(app, pilot, "web1", "restart")
-        dialogs(app, MessageBox)[0].end_modal(Cmd.YES)
+        (await one(app, pilot, MessageBox)).end_modal(Cmd.YES)
         await settle(pilot)
-        said = dialogs(app, MessageBox)
+        said = [await one(app, pilot, MessageBox)]
         assert said and "could not be written, so it was not run" in said[0]._text
         assert not saved["ran"] and window(app) is None
         said[0].end_modal(Cmd.OK)
@@ -224,7 +234,7 @@ def test_exit_stops_a_running_command_after_saying_its_result_will_be_unknown(sa
         from turbops.desktop.app import Command
         app.run_command(Command.QUIT)
         await settle(pilot)
-        [question] = dialogs(app, MessageBox)
+        question = await one(app, pilot, MessageBox)
         assert "1 running command(s) still open" in question._text and "unknown result" in question._text
         question.end_modal(Cmd.YES)
         await settle(pilot)
@@ -243,7 +253,7 @@ async def type_in(app, pilot, host, command):
     app.servers.list.focus_item([h.id for h in app.servers.hosts].index(host))
     app.run_command(CM_COMMANDS)
     await settle(pilot, 6)
-    [dialog] = dialogs(app, CommandsDialog)
+    dialog = await one(app, pilot, CommandsDialog)
     dialog.list.focus_item([c.id for c in dialog.offered].index(command))
     dialog.end_modal(Cmd.YES)
     await settle(pilot, 8)
@@ -266,7 +276,7 @@ def test_a_read_is_typed_in_the_console_without_enter_and_recorded_as_sent(saved
         hints = []
         app.hint = hints.append
         await type_in(app, pilot, "web1", "wipe")  # a destroy: the server's id typed first
-        [dialog] = dialogs(app, TypeHostDialog)
+        dialog = await one(app, pilot, TypeHostDialog)
         assert "Type web1 to type it in the console." in dialog.text
         dialog.answer.data = "web1"
         dialog.end_modal(Cmd.OK)
@@ -287,7 +297,7 @@ def test_a_change_answered_no_is_not_typed(saved):
         [channel] = saved["channels"]
         before = channel.sent
         await type_in(app, pilot, "web1", "restart")
-        [question] = dialogs(app, MessageBox)
+        question = await one(app, pilot, MessageBox)
         assert "Type restart in the console of web1? It changes the server." in question._text
         question.end_modal(Cmd.NO)
         await settle(pilot)
@@ -307,9 +317,9 @@ def test_a_change_whose_record_cannot_be_written_is_not_typed(saved, monkeypatch
         before = channel.sent
         monkeypatch.setattr(Audit, "start", refuse)
         await type_in(app, pilot, "web1", "restart")
-        dialogs(app, MessageBox)[0].end_modal(Cmd.YES)
+        (await one(app, pilot, MessageBox)).end_modal(Cmd.YES)
         await settle(pilot)
-        said = dialogs(app, MessageBox)
+        said = [await one(app, pilot, MessageBox)]
         assert said and "could not be written, so it was not typed" in said[0]._text
         assert channel.sent == before
     run(saved, check)

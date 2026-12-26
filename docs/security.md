@@ -16,7 +16,7 @@ account, or a plugin the user chose to enable.
 | Pasted text runs at once | Bracketed paste; ask for several lines | Paste with line breaks |
 | Text becomes a command | Argument lists; one quoting function | Spaces, quotes, `;`, line breaks |
 | A saved command does more than you meant | The exact line shown before it runs; its effect declared in the inventory; a question that follows the effect, the server's id typed to destroy; a change runs only once its record is written; typed in a console, never with Enter | A No, or a wrong id, runs nothing; a change whose record cannot be written does not run; a typed line holds no Enter |
-| A secret reaches a log | References only; hidden text form | Search logs and errors for a known fake secret |
+| A secret reaches a log | References only; hidden text form; typed audit fields, no free text | `tests/test_leaks.py`: a known fake secret through every step that records, searched for in the folder, `audit list` and the logs |
 | A password is kept, or sent to the wrong server | Asked each time, hidden, held only for that login, never written; sent only after the server showed the checked host key | A server with another key never gets the password; a wrong one is not echoed |
 | A secret from the keyring leaks | Read only, never written; read when connecting, used for that login and dropped; a backend's error is named by its type only | A failing backend's message never reaches the screen |
 | A tunnel lets other machines through a server | Loopback unless an address is written; a question naming each other one; closed with its console unless `keep`; all closed on exit; recorded | A refused question opens nothing; a closed console leaves no listener |

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The desktop's settings (the colours) and Options > Colors, headless."""
 import asyncio
+import json
 import os
 import sys
 
@@ -70,3 +71,40 @@ def test_the_server_list_is_a_cyan_window_with_the_focus(tmp_path):
         assert app.servers.palette == "cyan" and "-palette-cyan" in app.servers.classes
         assert app.focused is app.servers.list  # the chosen server drawn as focused: cyan on black
     run(home, check)
+
+
+def test_the_audit_retention_is_kept_only_as_a_whole_number_of_days(tmp_path):
+    store = Settings(tmp_path / "settings.json")
+    for value, kept in ((30, 30), (0, None), (36501, None), ("30", None), (True, None), (1.5, None)):
+        store.path.write_text(json.dumps({"audit_days": value}), encoding="utf-8")
+        assert store.load().get("audit_days") == kept
+    store.save({"palette": "borland", "audit_days": 90})  # Options > Colors keeps it
+    assert store.load() == {"palette": "borland", "audit_days": 90}
+
+
+def test_the_desktop_prunes_the_audit_record_at_start(tmp_path):
+    from datetime import datetime, timedelta, timezone
+
+    from turbops.core.audit import Audit
+    home = Home(tmp_path)
+    home.prepare()
+    audit = Audit(home.database, "0.0.1")
+    for host in ("old", "open"):
+        record = audit.start("connection.open", host=host, parameters={"purpose": "console", "method": "agent"})
+        if host == "old":
+            audit.end(record, "success")
+    import sqlite3
+    with sqlite3.connect(home.database) as db:  # the old one ended 400 days ago
+        db.execute("UPDATE audit SET ended = ? WHERE host = 'old'",
+                   ((datetime.now(timezone.utc) - timedelta(days=400)).strftime("%Y-%m-%dT%H:%M:%S.%fZ"),))
+    db.close()
+    Settings(home.settings).save({"audit_days": 500})
+
+    async def go(expected):
+        app = TurbopsApp(home)
+        async with app.run_test(size=(100, 30)) as pilot:
+            await pilot.pause()
+            assert [r.host for r in Audit(home.database, "x").records()] == expected
+    asyncio.run(go(["old", "open"]))  # 400 days is within 500
+    Settings(home.settings).save({})
+    asyncio.run(go(["open"]))  # and older than 365, the default

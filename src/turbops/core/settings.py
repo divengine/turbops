@@ -4,7 +4,8 @@
 The store TurboFrame's Options > Colors asks for (``load() -> dict``, ``save(dict)``): ``palette`` (the theme)
 and ``colors`` (the colour depth). Turbops adds the server list's place for the next start: ``dock`` (``left``
 when it is docked at the left edge), ``dock_size`` (its width there, in columns) and ``layout`` (where it was
-when it was not docked, as TurboFrame's ``layout.capture`` gives it). Nothing else is kept, and never a secret.
+when it was not docked, as TurboFrame's ``layout.capture`` gives it). ``audit_days``, set by hand, is how many
+days the audit record keeps a record after it ended (365 when not set). Nothing else is kept, and never a secret.
 A missing, unreadable or broken file, or a broken value, reads as no setting: the default. A save writes the
 whole file at once, private to the user.
 """
@@ -18,6 +19,7 @@ TEXTS = ("palette", "colors")
 DOCK_SIDES = ("left",)
 DOCK_SIZES = range(10, 501)
 LAYOUT_WINDOWS = 20  # more than any layout Turbops keeps: one window, the server list
+AUDIT_DAYS = range(1, 36501)
 
 
 def _layout(value) -> dict | None:
@@ -45,6 +47,9 @@ def _kept(data: dict) -> dict:
     layout = _layout(data.get("layout"))
     if layout is not None:
         kept["layout"] = layout
+    days = data.get("audit_days")
+    if isinstance(days, int) and not isinstance(days, bool) and days in AUDIT_DAYS:
+        kept["audit_days"] = days
     return kept
 
 

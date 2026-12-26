@@ -2,8 +2,10 @@
 """The Turbops desktop: the servers of the inventory in a window (docs/desktop.md)."""
 from __future__ import annotations
 
+import contextlib
 import getpass
 import os
+import re
 import socket
 import sys
 from pathlib import Path
@@ -26,6 +28,7 @@ from turboframe.ui.windowlist import CM_WINDOW_LIST, choose_window
 from turboframe.ui.windows import TVWindow
 
 from turbops import __version__
+from turbops.core.audit import RETENTION_DAYS, Audit, AuditError
 from turbops.core.editing import change, put_host, remove_host
 from turbops.core.home import Home
 from turbops.core.inventory import Host, Inventory, InventoryError, load
@@ -166,6 +169,7 @@ class TurbopsApp(ConsoleMixin, DesktopApp):
         self.dock = saved.get("dock")  # Window > Dock list: "left", or None (free)
         self.dock_size = saved.get("dock_size", DOCK_SIZE)
         self.saved_layout = saved.get("layout")  # where the list was, when it was not docked
+        self.audit_days = saved.get("audit_days", RETENTION_DAYS)  # set by hand in settings.json
         super().__init__()
 
     def init_menu_bar(self) -> Menu:
@@ -217,6 +221,7 @@ class TurbopsApp(ConsoleMixin, DesktopApp):
 
     def on_mount(self) -> None:
         super().on_mount()
+        self.prune_audit()
         self.reload()
         self.open_servers()
         if self.dock is None:  # docked, open_servers put it there; free, where it was at the last exit
@@ -429,6 +434,36 @@ class TurbopsApp(ConsoleMixin, DesktopApp):
             self.hint("Fix the inventory file first, then Servers > Reload.")
         return self.inventory is not None
 
+    def prune_audit(self) -> None:
+        """At start: the audit records that ended more than ``audit_days`` ago are deleted (docs/audit.md,
+        "Retention"); those never ended stay."""
+        try:
+            Audit(self.home.database, __version__).prune(self.audit_days)
+        except AuditError:
+            self.hint("The audit record could not be pruned; it is kept whole.")
+
+    def change_inventory(self, action: str, host_id: str, previous: str | None, edit) -> Inventory:
+        """``edit`` applied to the inventory and saved, recorded first as ``inventory.edit``: a change whose
+        record cannot be written is not saved (AuditError). InventoryError and OSError are raised as they come,
+        after the record says so."""
+        audit = Audit(self.home.database, __version__)
+        parameters = {"action": action, **({"previous": previous} if previous and previous != host_id else {})}
+        record = audit.start("inventory.edit", host=host_id if _ID.match(host_id) else None,
+                             parameters=parameters, inventory=self.inventory.digest)
+        try:
+            saved = change(self.home.inventory, self.inventory.digest, edit)
+        except InventoryError:
+            _end(audit, record, "failure", "inventory_refused")
+            raise
+        except OSError:
+            _end(audit, record, "failure", "write_failed")
+            raise
+        except BaseException:
+            _end(audit, record, "failure", "internal")
+            raise
+        _end(audit, record, "success")
+        return saved
+
     async def edit_server(self, host: Host | None) -> None:
         """The server dialog until it is saved or cancelled. A problem keeps the dialog open with what was typed."""
         if not self.usable():
@@ -443,9 +478,11 @@ class TurbopsApp(ConsoleMixin, DesktopApp):
             try:
                 values = fields(entry, host)
                 old = host.id if host else None
-                self.saved(change(self.home.inventory, self.inventory.digest,
-                                  lambda doc: put_host(doc, old, entry.name, values)), entry.name)
+                self.saved(self.change_inventory("edit" if host else "add", entry.name, old,
+                                                 lambda doc: put_host(doc, old, entry.name, values)), entry.name)
                 return
+            except AuditError:
+                problem = "Not saved: its audit record could not be written."
             except ValueError as e:  # the dialog's own checks: fixed texts
                 problem = str(e)
             except InventoryError as e:  # safe: places and setting names, never values
@@ -459,7 +496,9 @@ class TurbopsApp(ConsoleMixin, DesktopApp):
         if await self.run_dialog(confirm("Remove", f"Remove the server {host.id}?")) != Command.YES:
             return
         try:
-            self.saved(change(self.home.inventory, self.inventory.digest, lambda doc: remove_host(doc, host.id)), None)
+            self.saved(self.change_inventory("remove", host.id, None, lambda doc: remove_host(doc, host.id)), None)
+        except AuditError:
+            await self.run_dialog(information("Not removed", "Its audit record could not be written."))
         except InventoryError as e:
             await self.run_dialog(information("Not removed", str(e)[:400]))
         except OSError as e:
@@ -473,3 +512,11 @@ class TurbopsApp(ConsoleMixin, DesktopApp):
             index = next((n for n, h in enumerate(servers.hosts) if h.id == selected), 0)
             servers.list.focus_item(index)
         self.hint("Saved.")
+
+
+_ID = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}\Z")
+
+
+def _end(audit: Audit, record: str, result: str, reason: str | None = None) -> None:
+    with contextlib.suppress(AuditError):
+        audit.end(record, result, reason)
