@@ -9,6 +9,12 @@ frozen binary"; the executables (roadmap step S5) carry those texts. AsyncSSH (`
 of the package too, used only outside the core, with its `bcrypt` extra (since S4) to read key files locked
 with a passphrase.
 
+**Since C9 (2026-12-26)** TurboFrame comes with its `web` extra too, for `turbops --web` ([web.md](web.md)):
+aiohttp (Apache-2.0 AND MIT; it carries llhttp, MIT) and what it needs: yarl, multidict, frozenlist, propcache
+(Apache-2.0), aiosignal (Apache 2.0), aiohappyeyeballs (PSF-2.0), attrs (MIT) and idna (BSD-3-Clause). The page's
+terminal (xterm.js, MIT) is served from TurboFrame's package. The executables carry their license files like the
+others.
+
 **The executables** (S5, [install.md](install.md)) carry a `licenses` folder made by `packaging/licenses.py`
 at build time: every package inside with its own license files, Python's license, PyInstaller's (its
 bootloader is in the executable, under GPL-2.0 with the bootloader exception), and the parts listed in the
@@ -28,6 +34,7 @@ go in its `components.txt` like the others (checked in the 0.0.3 Windows build).
 | cryptography | 51.0.0 | Apache-2.0 or BSD-3-Clause | SSH |
 | bcrypt | 5.1.0 | Apache-2.0 (with compiled Rust parts of its own) | key files locked with a passphrase |
 | pyavt | 0.1.2 | Apache-2.0 | the console's emulator, inside TurboFrame |
+| aiohttp | 3.14.5 | Apache-2.0 AND MIT | the web mode's server, inside TurboFrame |
 | rich 15.0.0, markdown-it-py 4.3.0, mdit-py-plugins 0.7.0, mdurl 0.1.2, linkify-it-py 2.2.0, platformdirs 4.14.9 | | MIT | with Textual |
 | Pygments | 2.21.0 | BSD-2-Clause | with Textual |
 | typing_extensions | 4.16.0 | PSF-2.0 | with Textual and AsyncSSH |

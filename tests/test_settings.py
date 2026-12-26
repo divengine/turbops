@@ -108,3 +108,10 @@ def test_the_desktop_prunes_the_audit_record_at_start(tmp_path):
     asyncio.run(go(["old", "open"]))  # 400 days is within 500
     Settings(home.settings).save({})
     asyncio.run(go(["open"]))  # and older than 365, the default
+
+
+def test_web_consoles_is_kept_only_as_true_or_false(tmp_path):
+    store = Settings(tmp_path / "settings.json")
+    for value, kept in ((False, {"web_consoles": False}), (True, {"web_consoles": True}), ("no", {}), (0, {})):
+        store.path.write_text(json.dumps({"web_consoles": value}), encoding="utf-8")
+        assert store.load() == kept

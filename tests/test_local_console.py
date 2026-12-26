@@ -111,8 +111,15 @@ def test_exit_asks_for_local_consoles_and_closes_them(local):
     run(local, check)
 
 
-def test_not_offered_in_web_mode(local, monkeypatch):
+def test_offered_in_web_mode_unless_web_consoles_is_false(local, monkeypatch):
+    from turbops.core.settings import Settings
     monkeypatch.setenv(WEB_CHILD_ENV, "1")
+
+    async def offered(app, pilot):
+        assert any(i.command == CM_NEW_CONSOLE for i in servers_menu(app))
+        assert "alt+l" in status_keys(app)
+    run(local, offered)
+    Settings(local["home"].settings).save({"web_consoles": False})
 
     async def check(app, pilot):
         assert not any(i.command == CM_NEW_CONSOLE for i in servers_menu(app))

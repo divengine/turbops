@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The command line: ``turbops`` opens the desktop (docs/desktop.md); ``turbops hosts`` reads the inventory and
-checks host keys, and ``turbops audit list`` reads the audit record, for scripts too (docs/cli.md)."""
+"""The command line: ``turbops`` opens the desktop (docs/desktop.md), and ``turbops --web`` the same desktop in a
+browser (docs/web.md); ``turbops hosts`` reads the inventory and checks host keys, and ``turbops audit list`` reads
+the audit record, for scripts too (docs/cli.md)."""
 from __future__ import annotations
 
 import argparse
@@ -19,7 +20,13 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--home", metavar="FOLDER", type=Path,
                    help=f"Turbops's folder, with the inventory (default: {home.folder()})")
     p.add_argument("--check", action="store_true",
-                   help="check that the desktop, SSH and the console load, then exit; touches no folder")
+                   help="check that the desktop, SSH, the console and the web server load, then exit; touches no "
+                        "folder")
+    p.add_argument("--web", metavar="ADDRESS", nargs="?", const="",
+                   help="open the desktop in a browser instead: served on this machine only (default "
+                        "127.0.0.1:8000), at a URL with a secret token, printed once (docs/web.md)")
+    p.add_argument("--res", metavar="SIZE", help="with --web: the terminal's size in the browser, COLSxROWS (such "
+                                                 "as 120x40), or auto to follow the window (the default)")
     commands = p.add_subparsers(dest="command", metavar="COMMAND")
     hosts = commands.add_parser("hosts", help="the servers in the inventory (docs/cli.md)",
                                 description="The servers in the inventory. Nothing here changes a file or "
@@ -52,7 +59,12 @@ def parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    args = parser().parse_args(argv)
+    given = list(sys.argv[1:] if argv is None else argv)
+    args = parser().parse_args(given)
+    if args.web is not None or args.res is not None:
+        if args.command or args.check:
+            parser().error("--web opens the desktop in a browser; it does not go with --check or a command")
+        return web(given)
     if args.check:
         return check()
     if args.command == "hosts":
@@ -81,6 +93,16 @@ def start(where: home.Home) -> int:
     return 0
 
 
+def web(given: list[str]) -> int:
+    """Serve the desktop to a browser until Ctrl+C, through TurboFrame (docs/web.md): each tab starts Turbops again,
+    with the same arguments less the web ones, and the same folder. A wrong address or size, or a port in use,
+    ends with a message and exit status 2."""
+    from turboframe import web as tf_web
+
+    tf_web.launch(["turbops", *given], title="Turbops")
+    return 0
+
+
 def check() -> int:
     """Load what the desktop, SSH and the console need, and run the emulator once: a quick sign that an
     installation, or an executable, carries everything. No network, no folder, no window."""
@@ -98,6 +120,7 @@ def check() -> int:
 
     from importlib.metadata import entry_points
 
+    import turboframe.web.server  # noqa: F401  (turbops --web)
     import keyring  # noqa: F401  (keyring: credentials)
     if not entry_points(group="keyring.backends"):
         print("turbops: the keyring's backends are missing")
@@ -108,8 +131,15 @@ def check() -> int:
         print("turbops: the console's emulator does not work")
         return 1
     print(f"turbops {__version__}: ok (Python {platform.python_version()}, {platform.system()}; "
-          f"TurboFrame {_version(version, 'turboframe')}, AsyncSSH {ssh.asyncssh.__version__})")
+          f"TurboFrame {_version(version, 'turboframe')}, AsyncSSH {ssh.asyncssh.__version__}, "
+          f"aiohttp {_aiohttp()})")
     return 0
+
+
+def _aiohttp() -> str:
+    import aiohttp
+
+    return aiohttp.__version__
 
 
 def _version(version, name: str) -> str:

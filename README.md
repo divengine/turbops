@@ -4,7 +4,8 @@ An extensible terminal-based infrastructure operations workspace.
 
 **Status: early development.** `turbops` opens a desktop with the servers of your
 inventory, checks their host keys and opens them in SSH consoles in windows, next to
-local consoles on your own machine ([console](docs/console.md)). Executables for Linux and Windows:
+local consoles on your own machine ([console](docs/console.md)), natively or in a browser on this machine
+([web mode](docs/web.md)). Executables for Linux and Windows:
 [install](docs/install.md). The first usable delivery is the first table of the
 [roadmap](docs/roadmap.md).
 
@@ -42,6 +43,7 @@ It is part of the Divengine family and uses
 - [MVP](docs/mvp.md): what the first version does and does not do.
 - [Roadmap](docs/roadmap.md): the steps to 0.1.0.
 - [Desktop](docs/desktop.md): running `turbops`, its folder and its keys.
+- [Web mode](docs/web.md): `turbops --web`, the desktop in a browser on this machine, and who gets in.
 - [Command line](docs/cli.md): `turbops hosts list`, `show` and `check`, and `turbops audit list`, as text or JSON
   for scripts.
 - [Inventory](docs/inventory.md): the hosts file.

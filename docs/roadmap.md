@@ -27,7 +27,7 @@ Host keys (S3): a changed, revoked or conflicting key blocks the connection. A `
 read is reported, never skipped silently. `~/.ssh/known_hosts` is read but never written; new trust goes in
 Turbops's own file.
 
-What the first delivery refuses, saying why: web mode. Jump hosts came with C1, `keyring:` credentials with C5.
+What the first delivery refused: web mode, jump hosts and `keyring:` credentials. Jump hosts came with C1, `keyring:` credentials with C5, the web mode with C9.
 
 ## After the first delivery
 
@@ -43,7 +43,7 @@ The rest of 0.1.0, in this order unless the owner changes it.
 | C6 | Saved commands: argument lists with an effect; previewed, confirmed and recorded in a session. Type in console: typed in the server's open console without Enter, after the question its effect asks, as `command.send` in the audit record ([operations.md](operations.md)). Done | A11, B6 |
 | C7 | Audit: all operations, `audit list --json`, retention, leak test. Inventory changes as `inventory.edit`, a change not saved without its record; `turbops audit list` with filters and JSON; 365 days kept unless `audit_days` says otherwise; the leak test in CI ([audit.md](audit.md)). Done | A12 |
 | C8 | Local console, from TurboFrame: Servers > Local console, Alt+L ([console.md](console.md)). Done | B5 |
-| C9 | Web mode: SSH and local consoles off unless turned on | B7 |
+| C9 | Web mode. The owner decided (2026-12-26): everything allowed, the security in getting in; consoles on, `web_consoles` false turns them off. `turbops --web` on loopback with a token ([web.md](web.md)); next, the hosted mode with accounts (`--web-config`) | B7 |
 | C10 | Speed under load, measured by hand | B8 |
 | C11 | Packaging and wiki for 0.1.0; acceptance by a person on Linux and Windows, native and web; release only when authorized | B9, B10 |
 

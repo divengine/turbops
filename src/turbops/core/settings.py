@@ -5,7 +5,8 @@ The store TurboFrame's Options > Colors asks for (``load() -> dict``, ``save(dic
 and ``colors`` (the colour depth). Turbops adds the server list's place for the next start: ``dock`` (``left``
 when it is docked at the left edge), ``dock_size`` (its width there, in columns) and ``layout`` (where it was
 when it was not docked, as TurboFrame's ``layout.capture`` gives it). ``audit_days``, set by hand, is how many
-days the audit record keeps a record after it ended (365 when not set). Nothing else is kept, and never a secret.
+days the audit record keeps a record after it ended (365 when not set); ``web_consoles``, set by hand to false,
+turns the SSH and local consoles off in the web mode (docs/web.md). Nothing else is kept, and never a secret.
 A missing, unreadable or broken file, or a broken value, reads as no setting: the default. A save writes the
 whole file at once, private to the user.
 """
@@ -50,6 +51,8 @@ def _kept(data: dict) -> dict:
     days = data.get("audit_days")
     if isinstance(days, int) and not isinstance(days, bool) and days in AUDIT_DAYS:
         kept["audit_days"] = days
+    if isinstance(data.get("web_consoles"), bool):
+        kept["web_consoles"] = data["web_consoles"]
     return kept
 
 
