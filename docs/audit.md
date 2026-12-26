@@ -1,7 +1,7 @@
 # Audit: design
 
 Status: the minimal store is in place (roadmap step S3): the database `turbops.db` in Turbops's folder, its
-`audit` table, `host.trust`, `tunnel.open` (T2), `connection.open` (C3) and `command.run` (C2). The full store comes in C7. See the [roadmap](roadmap.md).
+`audit` table, `host.trust`, `tunnel.open` (T2), `connection.open` (C3), `command.run` (C2) and `command.send` (C6). The full store comes in C7. See the [roadmap](roadmap.md).
 
 ## A record
 
@@ -44,6 +44,7 @@ type. A new code is a change to this document and its tests.
 | `no_common_algorithm` | none |
 | `command_failed` | `status` (an exit status from 1 to 255) or `signal` (its name, such as `TERM`), or none when the server sent one out of range |
 | `command_refused` | none: the server would not run a command at all |
+| `input_refused` | none: the console did not take the typed line (its input was full) |
 | `internal` | none |
 
 **Why not free text:** an error message from a server or a library can contain
@@ -132,8 +133,8 @@ a failure, and never as a success.
 
 A saved command run apart ([operations.md](operations.md)) is `command.run`, version 1, with the host, its port and
 its jump chain, and one parameter, `command`: the command's id from the inventory. **Its effect is the one the
-command declares** (`read`, `change` or `destroy`), so this operation is the only one whose effect is given at
-each start; a start without it, or with another word, is refused. The command's words, its output and its error
+command declares** (`read`, `change` or `destroy`), so this operation and `command.send` are the only ones whose
+effect is given at each start; a start without it, or with another word, is refused. The command's words, its output and its error
 output are never recorded.
 
 The record is started after the question its effect asks and after the login, just before the command is sent.
@@ -150,6 +151,20 @@ A `change` or a `destroy` whose started record cannot be written does not run; a
 | Its window closed, or Turbops exited, while it ran | `unknown` | `cancelled_by_user` |
 | Answered No, or the server's id typed wrong | `cancelled` | `not_confirmed` (started and ended at once; nothing ran) |
 
+## A saved command typed in a console (C6)
+
+Typed in the server's open console without Enter ([operations.md](operations.md), "Typing one in the console"):
+`command.send`, version 1, with the same host, jumps, effect and `command` parameter as `command.run`. Its
+result says whether the line was typed, **never whether it ran**: that is up to your Enter, and what then happens
+in the console is never recorded. The record is written after the question and before the line is typed; a
+`change` or a `destroy` whose record cannot be written is not typed.
+
+| How it ends | Result | Reason |
+|---|---|---|
+| Typed in the console | `success` | none |
+| The console did not take it | `failure` | `input_refused` |
+| Answered No, or the server's id typed wrong | `cancelled` | `not_confirmed` |
+
 ## Which step gives what
 
 | Step | Gives |
@@ -159,7 +174,7 @@ A `change` or a `destroy` whose started record cannot be written does not run; a
 | C2 operations | `command.run`: result, reason codes, the effect the command declares, its id |
 | C3 connections | Opened, closed, lost, with the jump chain |
 | C4 check | Nothing new: asking a server for its key logs in nowhere, and the login to a jump host is `connection.open` for `check` |
-| C6 saved commands | `command.send`: the saved command's id, never the session |
+| C6 saved commands | `command.send`: the saved command's id and effect, typed or not; never the session |
 | C7 audit | All operations, `audit list --json`, retention |
 
 ## Tests

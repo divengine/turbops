@@ -1,7 +1,7 @@
 # Operations and saved commands
 
-Status: roadmap step C2. Saved commands run apart, without a terminal, from Servers > Saved commands. Sending a
-saved command into an open console comes with C6, and `audit list` with C7. See the [roadmap](roadmap.md).
+Status: roadmap steps C2 and C6. Saved commands run apart, without a terminal, or are typed into the server's
+open console, from Servers > Saved commands. `audit list` comes with C7. See the [roadmap](roadmap.md).
 
 ## An operation
 
@@ -81,14 +81,31 @@ never recorded.
 Closing the window while the command runs stops waiting for it: its result is `unknown`, reason
 `cancelled_by_user`. Exit and Servers > Close all connections say first how many commands are still running.
 
+### Typing one in the console
+
+**Type in console** types the command in the server's open console (the one on top, if it is that server's) and
+**does not press Enter**: you read the line at the prompt, then run it with Enter, change it, or clear it.
+
+1. With no open console for that server, nothing happens and a hint says to open it first.
+2. It asks what its effect asks for, as Run does: the line will be run by your Enter, so a change or a destroy is
+   confirmed before it is typed.
+3. It writes the started record of `command.send`; a `change` or a `destroy` whose record cannot be written is
+   not typed.
+4. It types the line as a paste (bracketed when the program in the console asked for it), brings the console up
+   and gives it the keyboard.
+
+Turbops cannot tell what is in the console at that moment: the shell's prompt, or an editor, a pager or a
+command still running. That is why it never presses Enter: whatever the line lands in, nothing runs until you
+press it. The record says the line was typed, never whether it ran.
+
 ## What is recorded
 
-`command.run`, version 1, with the host, its port and its jump chain, the effect the command declares, and one
-parameter: `command`, the command's id. **Never its words, its output or its error output.** The details are
+`command.run` (run apart) and `command.send` (typed in a console), version 1, with the host, its port and its jump
+chain, the effect the command declares, and one parameter: `command`, the command's id. **Never its words, its output or its error output.** The details are
 typed: `status` (1 to 255), `signal` (its name, such as `TERM`), `seconds`, or `stage`
 ([audit.md](audit.md), "Saved commands").
 
-## Not in C2
+## Not yet
 
 - The command line does not run saved commands in 0.1 ([roadmap.md](roadmap.md), "Decided"); `turbops hosts
   show` lists them ([cli.md](cli.md)).

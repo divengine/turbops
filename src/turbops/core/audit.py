@@ -52,6 +52,7 @@ OPERATIONS = {  # id: (version, effect, the parameters it declares safe, each wi
     "tunnel.open": (1, "change", {"name": "id", "side": "side", "listen_port": "port", "to_port": "port",
                                   "loopback": "flag", "keep": "flag"}),
     "command.run": (1, None, {"command": "id"}),
+    "command.send": (1, None, {"command": "id"}),
 }
 
 REASONS = {  # code: the details it may carry
@@ -62,6 +63,7 @@ REASONS = {  # code: the details it may carry
     "cancelled_by_user": (), "connection_lost": ("stage",), "not_confirmed": (), "listen_failed": (), "internal": (),
     "credential_unavailable": ("method",), "forwarding_refused": (), "session_refused": (),
     "no_common_algorithm": (), "command_failed": ("status", "signal"), "command_refused": (),
+    "input_refused": (),
 }
 _DETAIL_TYPE = {"fingerprint": "fingerprint", "line": "line", "method": "method", "seconds": "seconds",
                 "stage": "stage", "status": "status", "signal": "signal"}

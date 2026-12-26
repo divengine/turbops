@@ -152,7 +152,8 @@ class TurbopsApp(ConsoleMixin, DesktopApp):
         CommandDef(CM_HEALTH, "servers.health", "~H~ealth", "", "The server's load, memory, disks, units, journal, "
                                                                 "containers and certificates; only read"),
         CommandDef(CM_COMMANDS, "servers.commands", "Sa~v~ed commands...", "",
-                   "The server's saved commands from hosts.toml; run one apart, after the question its effect asks"),
+                   "The server's saved commands from hosts.toml; run one apart or type it in its console, after "
+                   "the question its effect asks"),
     ]
 
     def __init__(self, home: Home) -> None:
