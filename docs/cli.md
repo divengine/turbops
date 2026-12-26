@@ -30,7 +30,7 @@ A server behind jump hosts is reached through them ([console.md](console.md), "J
 key must already be trusted, and Turbops logs in to each with its own credential. A locked key file's passphrase,
 or a jump host's password, is asked on the terminal, hidden; with no terminal (a script, a pipe), the check stops and says so. As in the
 desktop, that login is recorded in the audit record as `connection.open` for `check` ([audit.md](audit.md)).
-`keyring:` credentials on a jump host are refused until C5.
+A jump host's `keyring:` credential is read from the system keyring, as in the desktop.
 
 ## Exit codes
 
@@ -62,7 +62,8 @@ As `hosts list` (each element of `hosts`) and `hosts show` (`host`) print it:
 | `groups` | list of strings | Its groups |
 | `profile` | string or null | Its profile |
 | `description` | string | Its description, or "" |
-| `sources` | object | For `user`, `port`, `credential` and `jump`: `host`, `profile:ID` or `built-in` |
+| `key` | string or null | With a `keyring:` credential, the key file whose passphrase the keyring holds |
+| `sources` | object | For `user`, `port`, `credential`, `jump` and `key`: `host`, `profile:ID` or `built-in` |
 | `tunnels` | list of objects | `name`, `side` (`local` or `remote`), `listen_host`, `listen_port`, `to_host`, `to_port`, `keep`, `description` ([tunnels.md](tunnels.md)) |
 | `tls` | list of objects | `name` ("" for the server itself) and `port` ([health.md](health.md)) |
 

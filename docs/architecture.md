@@ -61,7 +61,7 @@ the quoting. Every call can be cancelled and cleans up. First: local and SSH.
 
 ## Credentials
 
-A credential is a reference (`agent:`, `file:` or `keyring:`), turned into a
+A credential is a reference (`agent:`, `file:`, `password:` or `keyring:`), turned into a
 secret only while connecting. Its text form never shows the secret. Without a
 safe store, Turbops asks each time. It never falls back to a plain file.
 

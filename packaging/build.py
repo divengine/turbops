@@ -25,12 +25,15 @@ sys.path.insert(0, str(Path(__file__).parent))
 import licenses  # noqa: E402  (beside this file)
 
 # Imported lazily, or by name, so PyInstaller's analysis may not see them: collected whole.
-COLLECT = ("turbops", "turboframe", "textual", "textual_vision", "asyncssh", "avt")
+COLLECT = ("turbops", "turboframe", "textual", "textual_vision", "asyncssh", "avt", "keyring")
 DATA = ("turboframe", "textual")
-METADATA = ("turbops", "turboframe", "textual", "asyncssh")  # importlib.metadata.version() at run time
+# importlib.metadata.version() at run time; keyring finds its backends by its entry points
+METADATA = ("turbops", "turboframe", "textual", "asyncssh", "keyring")
 EXCLUDE = ("tkinter", "pytest", "_pytest", "PyInstaller")
 # Native parts imported only when a local console opens: pywinpty (ConPTY) on Windows, collected with its DLLs.
 NATIVE = ("winpty",)
+# What keyring's backends import, where installed: the Secret Service on Linux, the Credential Manager on Windows.
+KEYRING_PARTS = ("secretstorage", "jeepney", "win32ctypes")
 
 
 def target() -> str:
@@ -60,6 +63,9 @@ def pyinstaller(work: Path) -> Path:
     for name in NATIVE:
         if importlib.util.find_spec(name) is not None:  # installed only where it is needed
             args += ["--collect-all", name]
+    for name in KEYRING_PARTS:
+        if importlib.util.find_spec(name) is not None:
+            args += ["--collect-submodules", name]
     args.append(str(ROOT / "packaging" / "entry.py"))
     subprocess.run(args, check=True)
     exe = work / "dist" / ("turbops.exe" if os.name == "nt" else "turbops")

@@ -65,8 +65,9 @@ def test_list_and_show_as_json(home, capsys):
     inner, web = document["hosts"]
     assert inner == {"id": "inner", "address": "10.0.0.6", "port": 22, "user": "ops", "credential": "agent:",
                      "jump": "web", "groups": [], "profile": "ops", "description": "",
-                     "sources": {"user": "profile:ops", "port": "built-in", "credential": "built-in", "jump": "host"},
-                     "tunnels": [], "tls": [], "jumps": ["web"]}
+                     "sources": {"user": "profile:ops", "port": "built-in", "credential": "built-in", "jump": "host",
+                                 "key": "built-in"},
+                     "tunnels": [], "tls": [], "key": None, "jumps": ["web"]}
     assert web["tunnels"] == [{"name": "db", "side": "local", "listen_host": "127.0.0.1", "listen_port": 5432,
                                "to_host": "127.0.0.1", "to_port": 5432, "keep": False, "description": ""}]
     assert web["tls"] == [{"name": "", "port": 443}] and web["groups"] == ["prod"] and web["jumps"] == []
@@ -145,7 +146,7 @@ def servers(check):
     asyncio.run(go())
 
 
-def write(home, tmp_path, jump_port, target_port, passphrase=None, jump_credential=None):
+def write(home, tmp_path, jump_port, target_port, passphrase=None, jump_credential=None, jump_key=False):
     key = tmp_path / "id"
     key.write_bytes(USER_KEY.export_private_key(passphrase=passphrase))
     jump_credential = jump_credential or f"file:{key}"
@@ -156,6 +157,7 @@ address = "127.0.0.1"
 port = {jump_port}
 user = "ops"
 credential = '{jump_credential}'
+{f"key = '{key}'" if jump_key else ""}
 [hosts.app]
 address = "127.0.0.1"
 port = {target_port}
@@ -254,3 +256,21 @@ def test_a_jump_host_with_a_password_asks_it_on_the_terminal(home, tmp_path):
         assert out["result"] == "checked"
     servers(check)
     assert asked == [True]
+
+
+def test_a_jump_host_with_its_key_passphrase_in_the_keyring(home, tmp_path, monkeypatch):
+    import keyring
+
+    monkeypatch.setattr(keyring, "get_password", lambda service, name: {("turbops", "b"): "right"}.get((service, name)))
+
+    async def check(jump_port, target_port):
+        write(home, tmp_path, jump_port, target_port, passphrase="right", jump_credential="keyring:turbops/b",
+              jump_key=True)
+        trust(home, jump_port, JUMP)
+        out = await hosts.check_host(home, "inner", ask=lambda *a, **k: pytest.fail("nothing is asked"))
+        assert out["result"] == "checked"
+        monkeypatch.setattr(keyring, "get_password", lambda service, name: None)
+        out = await hosts.check_host(home, "inner")
+        assert (out["at"], out["reason"], out["details"]) == ("bastion", "credential_unavailable",
+                                                             {"method": "keyring"})
+    servers(check)

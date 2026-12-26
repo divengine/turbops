@@ -55,6 +55,7 @@ def describe(host: Host, inventory: Inventory | None = None) -> dict:
                      "to_host": t.to_host, "to_port": t.to_port, "keep": t.keep, "description": t.description}
                     for t in host.tunnels],
         "tls": [{"name": t.name, "port": t.port} for t in host.tls],
+        "key": host.key,
     }
     if inventory is not None:
         out["jumps"] = [h.id for h in inventory.chain(host.id)[:-1]]
@@ -135,6 +136,10 @@ async def _keys(hop: Host, ask: Callable[..., str | None]):
 
     credential = hop.credential
     try:
+        if credential.kind == "keyring":
+            from turbops.transport import secret
+
+            return None, await secret.login(credential.target, hop.key)
         if credential.kind == "password":
             password = ask(hop, "", password=True)
             if password is None:
@@ -192,11 +197,6 @@ async def check_host(home: Home, host_id: str, ask: Callable[..., str | None] = 
            "address": host.address, "port": host.port, "jumps": jumps, "result": "not_checked", "state": None,
            "fingerprint": None, "key_type": None, "other_type": False, "at": None, "reason": None, "details": {},
            "message": "", "unreadable": []}
-    for hop in chain[:-1]:  # refusals that need no server, before asking any
-        if hop.credential.kind == "keyring":
-            out.update(at=hop.id, reason="credential_unsupported",
-                       message="Keyring credentials come in a later version of Turbops.")
-            return out
     record = _start(home, inventory, chain[-2], tuple(jumps[:-1])) if jumps else None
     via = None
     try:
@@ -294,7 +294,7 @@ def text(document: dict) -> str:
     if kind == "turbops.host":
         h = document["host"]
         lines = [f"{h['id']}", f"  address     {h['address']}:{h['port']}", f"  user        {h['user']}",
-                 f"  credential  {h['credential']}"]
+                 f"  credential  {h['credential']}" + (f" (passphrase of {h['key']})" if h["key"] else "")]
         if h["jumps"]:
             lines.append(f"  through     {' -> '.join(h['jumps'])}")
         if h["groups"]:

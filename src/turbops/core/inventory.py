@@ -29,7 +29,7 @@ MAX_TUNNELS = 16  # per host
 TUNNEL_SIDES = ("local", "remote")  # ssh -L: listen here, reach from the server; ssh -R: listen there, reach from here
 MAX_TLS = 16  # certificates the health panel looks at, per host
 
-SETTINGS = ("user", "port", "credential", "jump")  # what a host can take from a profile
+SETTINGS = ("user", "port", "credential", "jump", "key")  # what a host can take from a profile
 HOST_KEYS = frozenset({"address", "groups", "profile", "description", "tunnels", "tls", *SETTINGS})
 TUNNEL_KEYS = frozenset({"name", "side", "listen", "to", "keep", "description"})
 PROFILE_KEYS = frozenset({"description", *SETTINGS})
@@ -175,6 +175,7 @@ class Host:
     sources: Mapping[str, str] = field(default_factory=dict, hash=False)
     tunnels: tuple[Tunnel, ...] = ()
     tls: tuple[TlsTarget, ...] = ()
+    key: str | None = None  # with a keyring: credential, the key file whose passphrase the keyring holds
 
     def __post_init__(self):
         object.__setattr__(self, "groups", tuple(self.groups))
@@ -325,7 +326,7 @@ class _Checker:
         return v
 
     def settings(self, table: dict, where: str) -> dict[str, object]:
-        """user, port, credential and jump, as written; only the ones that are there and right."""
+        """user, port, credential, jump and key, as written; only the ones that are there and right."""
         out: dict[str, object] = {}
         if (user := self.text(table, "user", where)) is not None:
             if not user or len(user) > 255 or "@" in user or any(c.isspace() for c in user):
@@ -348,6 +349,11 @@ class _Checker:
                 self.bad(f"{where}.jump", "must be a host id, or \"\" for none")
             else:
                 out["jump"] = jump
+        if (key := self.text(table, "key", where)) is not None:
+            if not key.strip():
+                self.bad(f"{where}.key", "must be a key file's path")
+            else:
+                out["key"] = key
         return out
 
     def reference(self, value: str | None, known: dict, where: str, kind: str) -> str | None:
@@ -402,8 +408,14 @@ class _Checker:
         if values["user"] is None:
             self.bad(where, "has no user: set user on the host or in its profile")
             return None
+        if values["key"] and values["credential"].kind != "keyring":
+            via = "" if sources["key"] == "host" else f" (from {sources['key']})"
+            self.bad(f"{where}.key" if sources["key"] == "host" else where,
+                     f"key is used only with a keyring: credential, which then holds its passphrase{via}")
+            return None
         return Host(i, address, values["port"], values["user"], values["credential"], values["jump"] or None,
-                    tuple(member), profile, self.text(t, "description", where) or "", sources, tunnels, tls)
+                    tuple(member), profile, self.text(t, "description", where) or "", sources, tunnels, tls,
+                    values["key"] or None)
 
     def tunnels(self, t: dict, where: str) -> tuple[Tunnel, ...]:
         """``[[hosts.ID.tunnels]]``: each with a name unique on the host, where it listens and where it goes."""
@@ -550,7 +562,8 @@ class _Checker:
                 at = hosts[at].jump
 
 
-_BUILT_IN = {"user": None, "port": DEFAULT_PORT, "credential": CredentialRef.parse(DEFAULT_CREDENTIAL), "jump": ""}
+_BUILT_IN = {"user": None, "port": DEFAULT_PORT, "credential": CredentialRef.parse(DEFAULT_CREDENTIAL), "jump": "",
+             "key": ""}
 
 
 def _segment(key: object, n: int, parent: str | None) -> str:

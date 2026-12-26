@@ -182,11 +182,30 @@ def test_a_failed_host_key_check_stops_before_the_credential(world, monkeypatch)
     run(world, check)
 
 
-def test_keyring_is_refused_before_asking_the_server(world):
+def keyring_holds(monkeypatch, **items):
+    import keyring
+
+    monkeypatch.setattr(keyring, "get_password", lambda service, name: items.get(f"{service}/{name}"))
+
+
+def test_a_keyring_password_logs_in_and_a_missing_one_says_so(world, monkeypatch):
+    keyring_holds(monkeypatch, **{"turbops/vault": "s3cret"})
+
     async def check(app, pilot):
         await connect(app, pilot, "vault")
-        assert world["checked"] == [] and not world["opened"]
-        assert "Keyring" in str(dialogs(app)[0].query_one("Static").render())
+        (_, _, user, _, login, _), = world["opened"]
+        assert user == "ops" and isinstance(login, ssh.Password) and login.value == "s3cret"
+        assert len(console.consoles(app)) == 1
+    run(world, check)
+
+
+def test_a_keyring_with_nothing_stored_connects_nothing(world, monkeypatch):
+    keyring_holds(monkeypatch)
+
+    async def check(app, pilot):
+        await connect(app, pilot, "vault")
+        assert not world["opened"] and not console.consoles(app)
+        assert "no secret for service 'turbops' and name 'vault'" in str(dialogs(app)[0].query_one("Static").render())
     run(world, check)
 
 
@@ -351,12 +370,25 @@ def test_a_refused_shell_behind_a_jump_host_closes_the_jump(jumps):
     assert jumps["closed"] == ["web.test"]
 
 
-def test_keyring_on_a_jump_host_is_refused_before_asking_any_server(jumps):
+def test_a_jump_host_with_a_keyring_password(jumps, monkeypatch):
+    keyring_holds(monkeypatch, **{"turbops/vault": "s3cret"})
+
     async def check(app, pilot):
         await connect(app, pilot, "locked")
-        assert "vault" in text(app) and "keyring" in text(app)
+        assert [w.host.id for w in console.consoles(app)] == ["locked"]
     run(jumps, check)
-    assert jumps["checked"] == [] and jumps["jumped"] == []
+    assert jumps["checked"] == ["vault", "locked through vault"]
+    assert [j.address for j in jumps["jumped"]] == ["vault.test"]
+
+
+def test_a_jump_host_whose_keyring_holds_nothing_stops_the_chain(jumps, monkeypatch):
+    keyring_holds(monkeypatch)
+
+    async def check(app, pilot):
+        await connect(app, pilot, "locked")
+        assert not console.consoles(app) and "vault" in text(app) and "system keyring" in text(app)
+    run(jumps, check)
+    assert jumps["checked"] == ["vault"] and jumps["jumped"] == []
 
 
 def test_check_host_key_behind_a_jump_host_goes_through_it_and_closes_it(jumps):

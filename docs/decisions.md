@@ -11,7 +11,7 @@ The owner reviewed and accepted all thirteen on 2026-12-03, with the conditions 
 | D5 | Full-screen sessions as an extra mode | Does not replace embedded terminals or close that need | Accepted |
 | D6 | TOML inventory, SQLite history | Neither one holds secrets | Accepted |
 | D7 | Strict host keys | Unknown and changed are different cases. The first trust is explicit, after the fingerprint is checked through another channel. A changed key stops | Accepted |
-| D8 | SSH agent first, never plain files for secrets | keyring stays optional | Accepted |
+| D8 | SSH agent first, never plain files for secrets | keyring stays optional: since C5 (2026-12-25) the keyring library is a dependency, used only by `keyring:` credentials, and Turbops never writes to the keyring | Accepted |
 | D9 | Plugins are trusted code, off by default | Never described as a sandbox | Accepted |
 | D10 | Remote agent in 0.5 | Only after its own security review | Accepted |
 | D11 | TurboFrame pinned by commit | The commit of a published version, with its tag recorded. Since 2026-12-24 v0.7.0, `1757c0159c6849edb04da1849cc9de8596f2e881`, with its `console` extra, is a dependency of the package (before: v0.6.1 from 2026-12-23, `8dd23de08d521151d953e63fb2688e7d2ccfdf59`; v0.5.3 from 2026-12-21, `d05cba11e72ecc43b9055d7541b666fe56e56a14`; v0.5.1 from 2026-12-11, `f512d87f57efa531f584106db060caa74f1caf6f`; v0.4.0 from 2026-12-08, `9ecacde26ad9640877e3e4fcbeaa3eb69cd24c98`; v0.2.1 as the `tui` extra). Its hosted web mode (`hosted` extra) is not used | Accepted |

@@ -24,7 +24,7 @@ Select it in the server list and press Enter (or Servers > Connect). In this ord
    empty window; if the window itself cannot be opened, the session is closed and a dialog says so. The
    terminal is `xterm-256color` at the window's size, with 5000 lines of history.
 
-Refused, saying why: `keyring:` credentials (C5).
+`keyring:` reads the password, or the key file's passphrase, from the system keyring ([inventory.md](inventory.md), "The system keyring").
 
 ## Jump hosts
 
@@ -44,7 +44,7 @@ the first jump host to the server you opened:
    Turbops says so in fixed words.
 
 No agent is forwarded to any hop: the agent or the key file stays on this machine, and every login is signed
-from here. `keyring:` on any hop is refused before any server is asked. Each attempt, through jump hosts or not, is recorded as `connection.open`, with the jump chain
+from here. Each attempt, through jump hosts or not, is recorded as `connection.open`, with the jump chain
 ([audit.md](audit.md), "Connections"). Each connection owns the one it goes
 through: closing the console, or losing the connection, closes the whole chain, and a refusal at any hop
 closes the hops already open. Tunnels and the health panel use the final connection, so they work behind

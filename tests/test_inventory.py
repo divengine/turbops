@@ -33,7 +33,7 @@ def test_the_documented_example_loads():
     inv = parse(example, "inventory.md")
     web1, files, bastion = inv.host("web1"), inv.host("files"), inv.host("bastion")
     assert (web1.user, web1.port, str(web1.credential), web1.jump) == ("admin", 22, "agent:", None)
-    assert web1.sources == {"user": "profile:default", "port": "built-in", "credential": "built-in", "jump": "built-in"}
+    assert web1.sources == {"user": "profile:default", "port": "built-in", "credential": "built-in", "jump": "built-in", "key": "built-in"}
     assert (files.user, files.port, files.credential.kind, files.jump, files.address) == ("ops", 2222, "file", "bastion", "2001:db8::10")
     assert files.profile == "office" and files.sources["port"] == "host" and files.sources["jump"] == "profile:office"
     assert bastion.jump is None and bastion.sources["jump"] == "host" and bastion.user == "admin"
@@ -383,3 +383,17 @@ def test_a_password_credential_is_asked_and_never_written():
     with pytest.raises(ValueError) as e:
         CredentialRef.parse("password:hunter2")
     assert "hunter2" not in str(e.value)
+
+
+def test_a_key_goes_with_a_keyring_credential_only():
+    inv = parse('version = 1\n[profiles.vault]\ncredential = "keyring:turbops/ops"\nkey = "~/.ssh/ops"\n'
+                '[hosts.a]\naddress = "a"\nuser = "u"\nprofile = "vault"\n'
+                '[hosts.b]\naddress = "b"\nuser = "u"\ncredential = "keyring:turbops/b"\n')
+    a, b = inv.host("a"), inv.host("b")
+    assert (a.key, a.sources["key"], str(a.credential)) == ("~/.ssh/ops", "profile:vault", "keyring:turbops/ops")
+    assert (b.key, b.sources["key"]) == (None, "built-in")  # the keyring holds the password itself
+    one('version = 1\n[hosts.h]\naddress = "h"\nuser = "u"\nkey = "~/.ssh/k"', "hosts.h.key:", "only with a keyring:")
+    one('version = 1\n[profiles.p]\nkey = "~/.ssh/k"\n[hosts.h]\naddress = "h"\nuser = "u"\nprofile = "p"',
+        "hosts.h:", "(from profile:p)")
+    one('version = 1\n[hosts.h]\naddress = "h"\nuser = "u"\ncredential = "keyring:s/n"\nkey = " "', "hosts.h.key:",
+        "path")

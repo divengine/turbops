@@ -30,13 +30,13 @@ def host(text, name):
 
 # ---------------------------------------------------------------- fields()
 def test_a_new_server_with_the_agent():
-    got = fields(Entry("app1", "app.test", "22", "deploy", True, "", "the app"), None)
-    assert got == {"address": "app.test", "port": None, "user": "deploy", "credential": "agent:",
+    got = fields(Entry("app1", "app.test", "22", "deploy", "agent", "", "the app"), None)
+    assert got == {"address": "app.test", "port": None, "user": "deploy", "credential": "agent:", "key": None,
                    "description": "the app"}
 
 
 def test_a_new_server_with_a_key_file_and_a_port():
-    got = fields(Entry("app1", "app.test", "2200", "deploy", False, "~/.ssh/id_ed25519"), None)
+    got = fields(Entry("app1", "app.test", "2200", "deploy", "file", "~/.ssh/id_ed25519"), None)
     assert got["port"] == 2200 and got["credential"] == "file:~/.ssh/id_ed25519"
 
 
@@ -63,20 +63,21 @@ def test_an_agent_fingerprint_is_kept_while_the_agent_stays_chosen():
     text = INVENTORY.replace('credential = "file:~/.ssh/db_key"', f'credential = "{FP}"')
     db1 = host(text, "db1")
     entry = Entry.of(db1)
-    assert entry.agent and fields(entry, db1)["credential"] == FP
+    assert entry.method == "agent" and fields(entry, db1)["credential"] == FP
 
 
 def test_from_a_key_file_back_to_the_agent():
     db1 = host(INVENTORY, "db1")
     entry = Entry.of(db1)
     assert entry.key_file == "~/.ssh/db_key"
-    entry.agent = True
+    entry.method = "agent"
     assert fields(entry, db1)["credential"] == "agent:"
 
 
 @pytest.mark.parametrize("entry, words", [
     (Entry("a", "h", "twenty", "u"), "port"),
-    (Entry("a", "h", "22", "u", False, ""), "key file"),
+    (Entry("a", "h", "22", "u", "file", ""), "key file"),
+    (Entry("a", "h", "22", "u", "keyring", "", keyring="no-slash"), "SERVICE/NAME"),
 ])
 def test_the_dialogs_own_checks(entry, words):
     with pytest.raises(ValueError, match=words):
@@ -196,12 +197,26 @@ def test_remove_without_a_selection_does_nothing(tmp_path):
 
 
 def test_a_password_is_chosen_and_kept_as_a_reference_only():
-    got = fields(Entry("a", "h", "22", "u", False, "", "", "agent:", True), None)
+    got = fields(Entry("a", "h", "22", "u", "password"), None)
     assert got["credential"] == "password:"
     text = INVENTORY.replace('credential = "file:~/.ssh/db_key"', 'credential = "password:"')
     db1 = host(text, "db1")
     entry = Entry.of(db1)
-    assert entry.password and not entry.agent and entry.key_file == ""
+    assert entry.method == "password" and entry.key_file == ""
     assert fields(entry, db1)["credential"] == "password:"
-    entry.password, entry.agent = False, True
+    entry.method = "agent"
     assert fields(entry, db1)["credential"] == "agent:"
+
+
+def test_a_keyring_server_is_kept_as_it_is_and_takes_an_optional_key_file():
+    text = INVENTORY.replace('credential = "file:~/.ssh/db_key"', 'credential = "keyring:turbops/db"\nkey = "~/.ssh/db"')
+    db1 = host(text, "db1")
+    entry = Entry.of(db1)
+    assert (entry.method, entry.keyring, entry.key_file) == ("keyring", "turbops/db", "~/.ssh/db")
+    got = fields(entry, db1)
+    assert (got["credential"], got["key"]) == ("keyring:turbops/db", "~/.ssh/db")  # not turned into agent:
+    entry.key_file = ""
+    assert fields(entry, db1)["key"] is None  # the keyring then holds the password
+    entry.method = "agent"
+    got = fields(entry, db1)
+    assert (got["credential"], got["key"]) == ("agent:", None)
