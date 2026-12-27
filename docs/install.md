@@ -25,6 +25,7 @@ tar xzf turbops-*-linux-x86_64.tar.gz
 cd turbops-*-linux-x86_64
 ./turbops --check     # "ok" when everything it needs is there
 ./turbops
+./turbops --web       # the same desktop in a browser on this machine (docs/web.md)
 ```
 
 To run it from anywhere, copy `turbops` to `~/.local/bin`.
@@ -83,7 +84,8 @@ never next to the executable. So:
 `packaging/build.py`, run by `.github/workflows/build.yml` on Ubuntu 22.04 and on Windows, with Python 3.12:
 
 1. PyInstaller makes one file, `turbops` or `turbops.exe`.
-2. The file runs `turbops --check`: the desktop, SSH and the console load, and the emulator runs once. The
+2. The file runs `turbops --check`: the desktop, SSH, the console, the web server and its hosted mode load
+   (with TurboFrame's login hook, so the sign-in runs none of Turbops's code), and the emulator runs once. The
    build stops if it does not say "ok".
 3. The archive gets the executable, `LICENSE.txt`, `INSTALL.txt`, `SOURCE.txt` (the commit it was built
    from) and `licenses/`: each package inside with its own license files, Python's license, and the parts

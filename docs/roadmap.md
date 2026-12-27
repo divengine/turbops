@@ -45,7 +45,7 @@ The rest of 0.1.0, in this order unless the owner changes it.
 | C8 | Local console, from TurboFrame: Servers > Local console, Alt+L ([console.md](console.md)). Done | B5 |
 | C9 | Web mode. The owner decided (2026-12-26): everything allowed, the security in getting in; consoles on, `web_consoles` false turns them off. `turbops --web` on loopback with a token; `turbops --web-config` for TurboFrame's accounts, each with a Turbops folder of its own, and `turbops web` for the file ([web.md](web.md)). Done | B7 |
 | C10 | Speed under load, measured by hand. Measured with `bench/keys.py` ([speed.md](speed.md)): 2 s for a key typed in one of 8 busy consoles, the echo behind every console's read-ahead; with TurboFrame #149 (the focused console first, 256 KiB read-ahead) 31 ms middle and 203 ms worst on Linux, 78 and 538 ms on Windows | B8 |
-| C11 | Packaging and wiki for 0.1.0; acceptance by a person on Linux and Windows, native and web; release only when authorized | B9, B10 |
+| C11 | Packaging and wiki for 0.1.0; acceptance by a person on Linux and Windows, native and web ([acceptance-0.1.0.md](acceptance-0.1.0.md)); release only when authorized | B9, B10 |
 
 The prototype in `prototypes/` stays until what replaces it passes its acceptance.
 
