@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # How long a key takes to show with busy consoles, with and without load (roadmap step C10, docs/speed.md).
-# Started by hand, or by a pull request that changes it: heavy on purpose, on machines that are thrown away.
+# Started by hand only (Actions > bench > Run workflow): heavy on purpose, on machines that are thrown away.
 # No secrets.
 name: bench
 
@@ -16,8 +16,6 @@ on:
       turboframe:
         description: "A TurboFrame branch or commit to measure instead of the pinned one (empty: the pinned one)"
         default: ""
-  pull_request:
-    paths: ["bench/**", ".github/workflows/bench.yml"]
 
 permissions:
   contents: read

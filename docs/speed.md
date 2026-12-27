@@ -6,7 +6,7 @@ Roadmap step C10, issue [#11](https://github.com/divengine/turbops/issues/11). T
 ## How it is measured
 
 `bench/keys.py` measures it; its docstring has the details. The `bench` workflow runs it on GitHub's machines (4
-processors), started by hand or by a pull request that changes it. It can also measure a TurboFrame branch instead
+processors), started by hand (Actions > bench > Run workflow). It can also measure a TurboFrame branch instead
 of the pinned one.
 
 - **The desktop.** Turbops's own desktop runs headless, with 8 server consoles. Each console's server never stops
