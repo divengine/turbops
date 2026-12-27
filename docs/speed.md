@@ -23,8 +23,8 @@ of the pinned one.
 
 ## Results, 2026-12-27
 
-Middle and worst key, with 8 busy consoles. "0.7.0" is the TurboFrame Turbops pins today. "#149" is TurboFrame's
-pull request 149. In it, the focused console's output goes first and it feeds a 10 ms slice before it yields. The
+Middle and worst key, with 8 busy consoles. "0.7.0" is the TurboFrame Turbops pinned before. "#149" is TurboFrame's
+pull request 149, released in TurboFrame 0.8.2, which Turbops pins since 2026-12-27. In it, the focused console's output goes first and it feeds a 10 ms slice before it yields. The
 others wait 50 ms between two pieces while it feeds, and a channel reads ahead 256 KiB instead of 1 MiB.
 
 | Case | TurboFrame 0.7.0 | TurboFrame #149 |
@@ -46,4 +46,4 @@ to 78 ms on GitHub) timed only the key until it was written.
 
 **Where it stands.** With TurboFrame #149, Linux is at the limit: 200 ms with 8 busy consoles. Windows is not:
 538 ms, with the drawing and the backlog in its worst key. Under heavy load neither is near it, since every part
-slows down. Turbops gets the change when it pins the TurboFrame version that carries it.
+slows down. Turbops has it since it pins TurboFrame 0.8.2 (2026-12-27).
