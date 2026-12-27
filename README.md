@@ -42,6 +42,7 @@ It is part of the Divengine family and uses
 - [Study](docs/study.md): the tools and libraries compared, and what was measured.
 - [MVP](docs/mvp.md): what the first version does and does not do.
 - [Roadmap](docs/roadmap.md): the steps to 0.1.0.
+- [Accepting 0.1.0](docs/acceptance-0.1.0.md): the test by hand on Linux and Windows, native and in the browser.
 - [Desktop](docs/desktop.md): running `turbops`, its folder and its keys.
 - [Web mode](docs/web.md): `turbops --web` and `--web-config`, the desktop in a browser, and who gets in.
 - [Command line](docs/cli.md): `turbops hosts list`, `show` and `check`, and `turbops audit list`, as text or JSON
