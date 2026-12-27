@@ -174,7 +174,7 @@ def test_reading_past_the_limit_pauses_and_resumes():
             self.resumed += 1
     channel.chan = Chan()
     block = b"x" * 65536
-    for _ in range(16):
+    for _ in range(ssh.MAX_AHEAD // len(block)):  # exactly the read-ahead TurboFrame allows (256 KiB since 0.8.2)
         channel._arrived(block)
     assert channel.chan.paused == 1
 
