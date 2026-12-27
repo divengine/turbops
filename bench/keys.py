@@ -20,8 +20,9 @@ emulator, split in four:
 - ``drawing``: until the console is next drawn.
 
 ``--load N`` starts N busy processes (an endless loop each) for the whole measurement and stops them after; the
-load average is printed where the system has one. Each run is a new desktop; a run reports its middle and worst
-key, and the end the middle of the middles and the worst of all. Nothing connects, no file is written but
+load average is printed where the system has one. Each run is a new desktop in a new process (in one process the
+runs slowed each other down: what a run left grew the next one's pauses); a run reports its middle and worst key,
+and the end the middle of the middles and the worst of all. Nothing connects, no file is written but
 ``--json``. Heavy by design: run it where that is fine (the ``bench`` workflow), not on a small machine.
 """
 from __future__ import annotations
@@ -198,14 +199,23 @@ def main(argv=None) -> int:
     p.add_argument("--seconds", type=float, default=10.0, help="how long each run types keys")
     p.add_argument("--load", type=int, default=0, help="busy processes started for the measurement")
     p.add_argument("--json", type=Path, help="also write the results here")
+    p.add_argument("--one", action="store_true", help=argparse.SUPPRESS)  # one run, its keys as JSON on stdout
     args = p.parse_args(argv)
+    if args.one:
+        print(json.dumps(asyncio.run(one_run(args.windows, args.seconds, args.into))))
+        return 0
     workers = [w for _ in range(args.load) for w in busy()]
     try:
         time.sleep(3 if workers else 0)  # the load average starts to follow
         before = load_average()
         runs = []
         for i in range(args.runs):
-            keys = asyncio.run(one_run(args.windows, args.seconds, args.into))
+            done = subprocess.run([sys.executable, __file__, "--one", "--windows", str(args.windows), "--into",
+                                   args.into, "--seconds", str(args.seconds)], capture_output=True, text=True)
+            if done.returncode != 0:
+                print(done.stderr, file=sys.stderr)
+                return 1
+            keys = json.loads(done.stdout.strip().splitlines()[-1])  # Python reads its own Infinity
             totals = sorted(k["total"] for k in keys)
             worst = max(keys, key=lambda k: k["total"])
             runs.append({"keys": len(keys), "middle": statistics.median(totals), "worst": totals[-1],
